@@ -165,7 +165,11 @@ def _watch_dialog() -> None:
             "Choose a folder in the window that just opened, then click **Select Folder**. "
             "If you can't see it, it may be behind your browser: click its icon in the taskbar."
         )
-        st.button("Cancel", key="folder-dialog-cancel", on_click=_cancel_dialog)
+        if st.button("Cancel", key="folder-dialog-cancel"):
+            _cancel_dialog()
+            # A click inside a fragment reruns only the fragment (Streamlit
+            # 1.68+), which would leave the Browse… buttons disabled.
+            st.rerun()
         return
     chosen = folder_picker.chosen_folder(process)
     del st.session_state[_DIALOG_KEY]

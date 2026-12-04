@@ -8,7 +8,7 @@ Chalk has no server. Every instructor runs it on their own computer, from the zi
 
 | Task | File | How |
 | --- | --- | --- |
-| Check the academic calendar | `resources/data/calendars.json` | Covers Fall 2026 to Summer 2030. Each term records the PDF it was checked against and when (`verified_against`, `verified_date`). When the registrar publishes a new year, add its terms ([README section 7](README.md#7-updating-the-academic-calendar)), and check that published dates haven't changed. A term that isn't in the file still works: Rollover asks for the first day of classes. |
+| Check the academic calendar | `resources/data/calendars.json` | Covers Fall 2026 to Summer 2030. Each term records the PDF it was checked against and when (`verified_against`, `verified_date`). When the registrar publishes a new year, add its terms ([REFERENCE.md section 3](REFERENCE.md#3-updating-the-academic-calendar)), and check that published dates haven't changed. A term that isn't in the file still works: Rollover asks for the first day of classes. |
 | Check the AI prices | `resources/config.json` (`cost_rates`) | Prices are US dollars per 1,000 tokens, input and output. Compare each model with the provider's pricing page. Add a model by adding a line; it appears in the Model dropdown automatically. Remove a model the provider has retired. |
 | Check the links | `resources/links.json` | Every outside page Chalk links to, with what it's for. Open each one; fix any that moved. Settings → More settings shows the same list in the app. |
 | Before the first day of term | — | Try one rollover into the new term with the demo course (`python toolkit.py demo`), and one generation with a real API key, so a broken calendar or a retired model is found by you rather than an instructor. |
@@ -55,7 +55,7 @@ An Ollama model running on the instructor's computer or a university server cost
 
 ## Security and privacy, in short
 
-- No Chalk server, account, or telemetry. Everything stays on the instructor's computer except what's sent to the AI provider they chose ([README section 12](README.md#12-data-and-privacy)).
+- No Chalk server, account, or telemetry. Everything stays on the instructor's computer except what's sent to the AI provider they chose ([README section 7](README.md#7-student-data-and-privacy)).
 - API keys are kept in the operating system's password store (Windows Credential Manager, macOS Keychain), not in files.
 - Student work goes only to a provider the university has approved for it. Today that's none of the API providers Chalk supports (see "AI providers and student data" in BACKLOG.md); check before the Grading Assistant is used on real submissions.
 - Before giving a download to faculty, set `_SHOW_PROVIDER_DETAILS` in `chalk/llm_client.py` to `False`, so errors show only Chalk's plain-English message and not the provider's raw text.

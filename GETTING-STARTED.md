@@ -58,7 +58,7 @@ It puts the demo course in Documents/Chalk Courses. Refresh the browser page and
 
 The welcome screen asks for an AI provider.
 
-- **No API key?** Click **Skip for now** at the bottom. Everything except generating drafts works without one, and costs nothing: reading syllabi (including PDFs read on this computer), reviewing, rolling over to a new term, Canvas HTML, the course brief, and metrics. See section 1a of the README for the full list.
+- **No API key?** Click **Skip for now** at the bottom. Everything except generating drafts works without one, and costs nothing: reading syllabi (including PDFs read on this computer), reviewing, rolling over to a new term, Canvas HTML, the course brief, and metrics. See "What's free" in the README for the full list.
 - **Have a key?** Choose OpenAI or Anthropic Claude, paste the key, pick a model, and click **Test connection and continue**. The key is saved once in your computer's password store (Windows Credential Manager or the Mac Keychain), and every course you open uses it.
 
 ✅ **Check:** you see three tabs, **Build, Grading Assistant, Settings**, and under Build a second row: **Upload, Review, Rollover, Generate, Drafts, Export**. Settings holds **AI Provider**, **Metrics**, and **More settings** (where you pick the main educational framework for assignments).
@@ -118,7 +118,7 @@ Then start Chalk as usual. It notices new requirements and installs them automat
 | The page shows grey placeholder bars for a long time | Give it a few seconds; it's still loading. If it never finishes, close the console window and start again. |
 | **"Could not reach the LLM provider"** on Generate | Network problem or wrong key. Everything except Generate still works. Check the key under **Settings → AI Provider**. |
 | A red error box says *"Something unexpected went wrong"* | Copy the text from the console window and send it to the team (see below). Your files weren't changed. |
-| Anything else | See the FAQ in [README.md](README.md#11-faq-and-error-reference), which lists every error message and its fix. |
+| Anything else | See [README.md](README.md#9-troubleshooting-and-error-messages), which lists every error message and its fix. |
 
 **Reporting a problem:** open an issue on [GitHub](https://github.com/atgko/chalk/issues), or message the team with (1) which step you were on, (2) your operating system, and (3) the last 20 or so lines of the console window.
 

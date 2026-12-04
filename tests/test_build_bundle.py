@@ -86,12 +86,16 @@ def test_copy_app_makes_mac_launchers_executable(tmp_path):
 def test_only_the_launchers_and_a_read_me_sit_at_the_top_of_the_download(tmp_path):
     # Nov 9 UAT: the instructor should see the launcher, not Chalk's program files.
     stage = tmp_path / "stage"
-    files = [path for path in build_bundle.app_files() if path in build_bundle.LAUNCHERS or path.count("/") < 2]
+    files = [
+        path for path in build_bundle.app_files()
+        if path in build_bundle.LAUNCHERS or path in build_bundle.GUIDES or path.count("/") < 2
+    ]
 
     build_bundle.copy_app(files, stage)
 
     top = sorted(path.name for path in stage.iterdir())
-    assert top == sorted([*build_bundle.LAUNCHERS, build_bundle.READ_ME_NAME, build_bundle.APP_FOLDER])
+    expected = [*build_bundle.LAUNCHERS, *build_bundle.GUIDES.values(), build_bundle.READ_ME_NAME, build_bundle.APP_FOLDER]
+    assert top == sorted(expected)
     assert (stage / "app" / "chalk" / "launcher.py").is_file()
     assert "Chalk Courses" in (stage / build_bundle.READ_ME_NAME).read_text(encoding="utf-8")
 
@@ -169,3 +173,20 @@ def test_compiled_bytecode_survives_a_changed_timestamp(tmp_path):
     )
     assert pyc.read_bytes() == compiled
     assert pyc.stat().st_mtime_ns == pyc_mtime
+
+
+def test_the_instructor_guide_sits_at_the_top_of_the_download_not_in_app(tmp_path):
+    # The guide is the instructor's first stop, so it goes next to Start Chalk.
+    stage = tmp_path / "stage"
+    [(source, name)] = build_bundle.GUIDES.items()
+    assert source in build_bundle.app_files()  # tracked, so a real build ships it
+
+    build_bundle.copy_app([source], stage)
+
+    assert (stage / name).read_bytes()[:5] == b"%PDF-"
+    assert not (stage / build_bundle.APP_FOLDER / source).exists()
+    assert name in (stage / build_bundle.READ_ME_NAME).read_text(encoding="utf-8")
+
+
+def test_the_guides_word_source_is_not_shipped():
+    assert not build_bundle.is_shipped("docs/chalk-instructor-guide.docx")

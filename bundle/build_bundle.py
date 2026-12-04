@@ -5,7 +5,8 @@
     python bundle/build_bundle.py macos-x64
 
 The result is `dist/Chalk-<version>-<platform>.zip`: a `Chalk` folder with
-only the `Start Chalk` launchers and a "Read me" note at the top, and an
+only the `Start Chalk` launchers, the instructor guide (PDF), and a "Read me"
+note at the top, and an
 `app` folder holding everything else, including a `python` folder with a
 private Python and every package from requirements.txt already installed
 (Nov 9 UAT: the instructor should see the launcher, not program files).
@@ -63,9 +64,15 @@ MAC_ARCHES = {"macos-arm64": "arm64", "macos-x64": "x86_64"}
 EXCLUDED_PREFIXES = (".github/", "bundle/", "tests/")
 # The only files at the top of the download; everything else is in APP_FOLDER.
 LAUNCHERS = ("Start Chalk.bat", "Start Chalk.command")
+# Instructor documents, copied to the top of the download under a friendlier
+# name (repo path -> name in the download), and not into APP_FOLDER.
+GUIDES = {"docs/chalk-instructor-guide.pdf": "Chalk Instructor Guide.pdf"}
 APP_FOLDER = "app"
 READ_ME_NAME = "Read me.txt"
 READ_ME = """Chalk
+
+New to Chalk? Open "Chalk Instructor Guide.pdf" in this folder. It walks you
+through starting Chalk, connecting an AI provider, and your first course.
 
 To start Chalk, double-click "Start Chalk" (on a Mac, "Start Chalk.command").
 Your browser opens on Chalk, and a small window stays open while it runs.
@@ -77,7 +84,8 @@ The "app" folder holds Chalk's own files. You don't need to open it.
 To update Chalk, replace this whole folder with the new download; your
 courses stay where they are.
 """
-EXCLUDED_FILES = {"requirements-dev.txt", ".gitattributes", ".gitignore"}
+# The guide's Word source is for whoever edits it; the PDF ships (GUIDES).
+EXCLUDED_FILES = {"requirements-dev.txt", ".gitattributes", ".gitignore", "docs/chalk-instructor-guide.docx"}
 
 # Imported once with the bundled Python before zipping, to catch a missing
 # package or a broken tkinter (the Browse buttons need it).
@@ -263,14 +271,19 @@ def is_shipped(path: str) -> bool:
 
 
 def copy_app(files: list[str], stage: Path, repo: Path = REPO_ROOT) -> None:
-    """The launchers and a "Read me" at the top of `stage`, every other
-    file under its `app` folder. The launchers move into `app` when they
-    find it there."""
+    """The launchers, the instructor guide, and a "Read me" at the top of
+    `stage`, every other file under its `app` folder. The launchers move
+    into `app` when they find it there."""
     for relative in files:
         source = repo / relative
         if not source.exists():  # deleted in the working tree but not yet committed
             continue
-        target = stage / relative if relative in LAUNCHERS else stage / APP_FOLDER / relative
+        if relative in GUIDES:
+            target = stage / GUIDES[relative]
+        elif relative in LAUNCHERS:
+            target = stage / relative
+        else:
+            target = stage / APP_FOLDER / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
     (stage / READ_ME_NAME).write_text(READ_ME, encoding="utf-8")
