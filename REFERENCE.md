@@ -183,4 +183,4 @@ Install dev tools with `pip install -r requirements-dev.txt` and run `pytest`. T
 
 ### 6e. The instructor guide
 
-`docs/chalk-instructor-guide.pdf` is the step-by-step guide for instructors. `bundle/build_bundle.py` copies it to the top of every release download as **Chalk Instructor Guide.pdf**, next to Start Chalk, and the README links to it. To update it, edit the source document, export it as PDF over that file (same name), and build a new download.
+`docs/chalk-instructor-guide.pdf` is the step-by-step guide for instructors. `bundle/build_bundle.py` copies it to the top of every release download as **Chalk Instructor Guide.pdf**, next to Start Chalk, and the README links to it. Its source is `docs/chalk-instructor-guide.docx` (not shipped). To update it, edit the Word file, then **File → Save As → PDF** over `docs/chalk-instructor-guide.pdf` (same name), commit both, and build a new download. Keep the guide in step with the app: it describes the tabs and buttons by name.

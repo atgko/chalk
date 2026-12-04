@@ -84,7 +84,8 @@ The "app" folder holds Chalk's own files. You don't need to open it.
 To update Chalk, replace this whole folder with the new download; your
 courses stay where they are.
 """
-EXCLUDED_FILES = {"requirements-dev.txt", ".gitattributes", ".gitignore"}
+# The guide's Word source is for whoever edits it; the PDF ships (GUIDES).
+EXCLUDED_FILES = {"requirements-dev.txt", ".gitattributes", ".gitignore", "docs/chalk-instructor-guide.docx"}
 
 # Imported once with the bundled Python before zipping, to catch a missing
 # package or a broken tkinter (the Browse buttons need it).

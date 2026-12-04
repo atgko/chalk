@@ -186,3 +186,7 @@ def test_the_instructor_guide_sits_at_the_top_of_the_download_not_in_app(tmp_pat
     assert (stage / name).read_bytes()[:5] == b"%PDF-"
     assert not (stage / build_bundle.APP_FOLDER / source).exists()
     assert name in (stage / build_bundle.READ_ME_NAME).read_text(encoding="utf-8")
+
+
+def test_the_guides_word_source_is_not_shipped():
+    assert not build_bundle.is_shipped("docs/chalk-instructor-guide.docx")
