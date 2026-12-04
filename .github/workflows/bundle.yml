@@ -19,6 +19,7 @@ on:
       - "requirements.txt"
       - "Start Chalk*"
       - "chalk/launcher.py"
+      - "docs/chalk-instructor-guide.pdf"
   workflow_dispatch:
 
 concurrency:
