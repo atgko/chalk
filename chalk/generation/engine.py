@@ -28,6 +28,7 @@ from chalk.generation.assignment_quality import (
 )
 from chalk.generation.course_level import AI_COMPONENT_GUIDANCE, level_guidance
 from chalk.generation.educational_frameworks import framework_guidance
+from chalk.generation.library import DEFAULT_FORMAT, save_document
 from chalk.generation.prompts import fill_template, load_template
 from chalk.generation.slides import normalize_slides
 from chalk.generation.source_context import build_source_context
@@ -111,8 +112,10 @@ def spec_for(content_type: str) -> ContentSpec:
 
 
 def output_path_for(paths: ProjectPaths, request: GenerationRequest) -> Path:
+    """Where the draft's Markdown working copy goes, under drafts/. The
+    instructor's own copy (Word by default) goes in outputs/ on Save."""
     spec = spec_for(request.content_type)
-    folder = paths.outputs_dir / spec.output_subdir
+    folder = paths.drafts_dir / spec.output_subdir
     if spec.per_week:
         return folder / f"week-{request.week_number}-{spec.key}.md"
     slug = _SLUG_RE.sub("-", request.assignment_name.lower()).strip("-") or "assignment"
@@ -444,12 +447,28 @@ def expected_output_tokens(paths: ProjectPaths, spec: ContentSpec) -> int:
     return typical if typical is not None else spec.max_tokens // 2
 
 
-def save_draft(paths: ProjectPaths, draft: GeneratedDraft) -> Path:
-    """Write a reviewed draft, archiving any previous version (F-06)."""
+def save_draft(paths: ProjectPaths, draft: GeneratedDraft, file_format: str = DEFAULT_FORMAT) -> Path:
+    """Save a reviewed draft, archiving any previous version (F-06): the
+    Markdown working copy in drafts/, and the instructor's copy in
+    `file_format` in outputs/. Returns the instructor's copy."""
     draft.output_path.parent.mkdir(parents=True, exist_ok=True)
     archive_before_write(draft.output_path, eval_log_path=paths.eval_log)
     draft.output_path.write_text(draft.text, encoding="utf-8")
-    return draft.output_path
+    return save_document(
+        paths,
+        spec_for(draft.request.content_type),
+        stem=draft.output_path.stem,
+        text=draft.text,
+        subject=draft_subject(draft.request),
+        file_format=file_format,
+    )
+
+
+def draft_subject(request: GenerationRequest) -> str:
+    """What the draft is for: "Week 3", or the assignment's name."""
+    if spec_for(request.content_type).per_week:
+        return f"Week {request.week_number}"
+    return request.assignment_name.strip()
 
 
 def overwrite_warning(paths: ProjectPaths, request: GenerationRequest) -> str | None:

@@ -27,6 +27,7 @@ from chalk.rollover.meeting_days import (
     parse_meeting_days,
     schedule_meeting_days,
     usual_row_weekday,
+    with_meeting_days,
 )
 from chalk.rollover.season_change import multi_day_breaks
 from chalk.sessions import (
@@ -183,11 +184,15 @@ def _render_schedule_inputs(
             f" The schedule has a row per class meeting ({format_meeting_days(by_meeting)}): pick "
             "one day per meeting and each meeting is dated on its day in the new term."
         )
+    days_key = f"rollover-meeting-days-{course_data.course.extracted_at.isoformat()}"
     day_names = st.multiselect(
         "Class meets on",
         DAY_ABBREVIATIONS,
         default=[DAY_ABBREVIATIONS[day] for day in default_days],
         help=help_text,
+        key=days_key,
+        on_change=_class_time_follows_days,
+        args=(days_key, _class_time_key(course_data)),
     )
     meeting_days = tuple(sorted(DAY_ABBREVIATIONS.index(name) for name in day_names))
 
@@ -214,13 +219,15 @@ def _render_class_details(course_data: CourseData, term: str) -> tuple[str, str]
     course = course_data.course
     st.markdown(f"**Class time and place{' in ' + term if term else ''}**")
     time_col, place_col = st.columns(2)
+    time_key = _class_time_key(course_data)
+    st.session_state.setdefault(time_key, course.meeting_pattern)
     class_time = time_col.text_input(
         "New class days and time",
-        value=course.meeting_pattern,
         placeholder="e.g. Wed 6:00-8:45 pm",
-        key=f"rollover-class-time-{course.extracted_at.isoformat()}",
-        help="Changed everywhere the syllabus repeats the old class time. Other lines that mention a "
-        "day and time are listed in the preview to check by hand.",
+        key=time_key,
+        help="Follows the days picked under Class meets on, so check the time. Changed everywhere the "
+        "syllabus repeats the old class time; other lines that mention a day and time are listed in "
+        "the preview to check by hand.",
     )
     location = place_col.text_input(
         "New location",
@@ -231,6 +238,18 @@ def _render_class_details(course_data: CourseData, term: str) -> tuple[str, str]
     )
     st.caption(f"Find the new room and time in the [class schedule]({url_for('class_schedule')}).")
     return class_time, location
+
+
+def _class_time_key(course_data: CourseData) -> str:
+    return f"rollover-class-time-{course_data.course.extracted_at.isoformat()}"
+
+
+def _class_time_follows_days(days_key: str, time_key: str) -> None:
+    """Picking new class days rewrites the days in the class time, so the
+    instructor only checks the time (Dec 9 UAT: Dave picked Wednesday, and
+    the Thursday class time stayed as it was)."""
+    days = tuple(sorted(DAY_ABBREVIATIONS.index(name) for name in st.session_state[days_key]))
+    st.session_state[time_key] = with_meeting_days(st.session_state.get(time_key, ""), days)
 
 
 def _short_range(entry: dict) -> str:
@@ -354,7 +373,7 @@ def _render_plan(paths: ProjectPaths, plan: RolloverPlan) -> None:
         # (Nov 10 UAT: the Canvas HTML file opened as code, not something to paste).
         session.go_to_tab("Export")
         session.flash(
-            "Rollover complete. Previous versions were archived. Download the new syllabus below, and copy "
+            "Rollover complete. Previous versions were archived. Open the new syllabus below, and copy "
             "the Canvas page from the box under Canvas syllabus page." + (f" {note}" if note else "")
         )
         st.rerun()

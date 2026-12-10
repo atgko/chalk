@@ -13,6 +13,7 @@ from pypdf.errors import PdfReadError
 
 from chalk.costs import CHARS_PER_TOKEN
 from chalk.errors import GenerationError
+from chalk.generation.pptx_text import read_pptx_text
 from chalk.project import ProjectPaths, list_source_files
 
 DEFAULT_TOKEN_BUDGET = 6000
@@ -33,6 +34,8 @@ def read_source_text(path: Path) -> str:
             return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages).strip()
         except PdfReadError:
             return ""
+    if suffix == ".pptx":
+        return read_pptx_text(path)
     if suffix == ".docx":
         document = Document(str(path))
         lines = [p.text for p in document.paragraphs]

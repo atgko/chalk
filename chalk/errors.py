@@ -62,6 +62,19 @@ class ProjectError(ChalkError):
     course.json yet."""
 
 
+class FileInUseError(ChalkError):
+    """A file Chalk needs to replace or read is held by another program:
+    usually open in Word, or being synced by OneDrive (Dec 9 UAT: Windows
+    refuses access to a file in either state)."""
+
+    def __init__(self, path):
+        super().__init__(
+            f"{path.name} is open in another program, or OneDrive is still syncing it, so Chalk "
+            "can't replace it. Close it in Word (or wait a moment for OneDrive), then try again."
+        )
+        self.path = path
+
+
 class PromptTemplateError(ChalkError):
     """A prompt template is unreadable or missing a required {variable}
     (DECISIONS.md: name the variable and file; never auto-repair)."""

@@ -768,11 +768,11 @@ def test_rollover_preview_then_confirm_writes_files(saved_project):
     # Next step: Export, where the Canvas page is ready to copy (Nov 10 UAT).
     assert at.session_state[session.ACTIVE_TAB_KEY] == "Export"
     assert any("copy the Canvas page from the box under Canvas syllabus page" in s for s in texts(at.success))
-    # Grouped and plainly named, as on the Export tab; course.json isn't offered.
-    downloads = [el.proto.label for el in at.get("download_button")]
-    assert {"Syllabus (Markdown)", "Course brief"} <= set(downloads)
-    assert "Canvas syllabus page (HTML)" not in downloads
-    assert not [label for label in downloads if label.startswith(("Download outputs/", "Download course.json"))]
+    # Grouped and plainly named, as on the Export tab, and opened where they are (Dec 9 UAT).
+    buttons = [b.label for b in at.button]
+    assert {"Syllabus (Markdown)", "Course brief"} <= set(buttons)
+    assert "Canvas syllabus page (HTML)" not in buttons
+    assert not [label for label in buttons if label.startswith(("Open outputs/", "Open course.json"))]
     assert load_course(saved_project).course.term == "Fall 2027"
     assert saved_project.syllabus_output("markdown").exists()
 
@@ -906,15 +906,18 @@ def test_generate_review_then_save(sourced_project, llm):
     at = click(at.run(), "Generate")
 
     assert_no_exception(at)
-    assert any("Draft for review — outputs/quizzes/week-2-quiz.md" in s.value for s in at.subheader)
-    assert not (sourced_project.outputs_dir / "quizzes" / "week-2-quiz.md").exists()
+    assert any("Draft for review — Quiz, Week 2" in s.value for s in at.subheader)
+    assert not (sourced_project.outputs_dir / "quizzes" / "week-2-quiz.docx").exists()
 
     at = click(at, "Save")
 
+    # Saved in the course folder as Word; the Markdown is Chalk's working copy (Dec 9 UAT).
     assert_no_exception(at)
-    saved = sourced_project.outputs_dir / "quizzes" / "week-2-quiz.md"
-    assert "Draft number 1" in saved.read_text(encoding="utf-8")
-    assert any(s.startswith("Saved outputs/quizzes/week-2-quiz.md.") for s in texts(at.success))
+    assert (sourced_project.outputs_dir / "quizzes" / "week-2-quiz.docx").exists()
+    assert not list((sourced_project.outputs_dir / "quizzes").rglob("*.md"))
+    working_copy = sourced_project.drafts_dir / "quizzes" / "week-2-quiz.md"
+    assert "Draft number 1" in working_copy.read_text(encoding="utf-8")
+    assert any(s.startswith("Saved outputs/quizzes/week-2-quiz.docx in this course's folder.") for s in texts(at.success))
 
 
 def test_a_quiz_draft_can_be_exported_as_word_or_pdf(sourced_project, llm):
@@ -1002,8 +1005,8 @@ def test_drafts_tab_explains_when_nothing_is_saved(saved_project):
 
 def test_a_saved_draft_appears_on_the_drafts_tab(sourced_project, llm):
     at = click(click(launch_with_source(sourced_project), "Generate"), "Save")
-    (sourced_project.outputs_dir / "quizzes" / ".archive").mkdir()
-    (sourced_project.outputs_dir / "quizzes" / ".archive" / "week-1-quiz-20261001-101500.md").write_text(
+    (sourced_project.drafts_dir / "quizzes" / ".archive").mkdir()
+    (sourced_project.drafts_dir / "quizzes" / ".archive" / "week-1-quiz-20261001-101500.md").write_text(
         "old", encoding="utf-8"
     )
     at = at.run()
@@ -1011,9 +1014,19 @@ def test_a_saved_draft_appears_on_the_drafts_tab(sourced_project, llm):
     assert_no_exception(at)
     assert draft_titles(at) == ["Week 1 — Quiz"]
     assert any("Draft number 1" in m.value for m in at.markdown)
-    assert any(
-        "outputs/quizzes/week-1-quiz.md · 1 earlier version in .archive/" in c for c in texts(at.caption)
-    )
+    assert any("in outputs/quizzes/ · 1 earlier version kept" in c for c in texts(at.caption))
+    assert "Open week-1-quiz.docx" in [b.label for b in at.button]
+
+
+def test_a_draft_can_be_saved_as_another_file_type(sourced_project, llm):
+    at = click(click(launch_with_source(sourced_project), "Generate"), "Save")
+    widget(at.selectbox, "File type").set_value("PDF (.pdf)")
+    at = click(at.run(), "Save to the course folder")
+
+    assert_no_exception(at)
+    pdf = sourced_project.outputs_dir / "quizzes" / "week-1-quiz.pdf"
+    assert pdf.read_bytes().startswith(b"%PDF")
+    assert {"Open week-1-quiz.docx", "Open week-1-quiz.pdf"} <= {b.label for b in at.button}
 
 
 def test_drafts_tab_filters_by_type(saved_project):
@@ -1030,7 +1043,8 @@ def test_drafts_tab_filters_by_type(saved_project):
 
 
 def test_deleting_a_draft_needs_the_checkbox_and_archives_it(saved_project):
-    quiz = saved_project.outputs_dir / "quizzes" / "week-2-quiz.md"
+    quiz = saved_project.drafts_dir / "quizzes" / "week-2-quiz.md"
+    quiz.parent.mkdir(parents=True)
     quiz.write_text("quiz", encoding="utf-8")
     at = launch(saved_project)
     assert widget(at.button, "Delete").disabled
@@ -1092,15 +1106,27 @@ def test_generation_errors_are_shown_plainly(sourced_project, monkeypatch):
     assert any("Could not reach the LLM provider" in e.value for e in at.error)
 
 
+def test_opening_a_file_that_cant_be_opened_shows_where_it_is(saved_project, monkeypatch):
+    opened = []
+    monkeypatch.setattr("ui.common.open_file", lambda path: opened.append(path) or False)
+    at = click(launch(saved_project), "Rebuild the Canvas page and course brief")
+
+    at = click(at, "Course brief")
+
+    assert_no_exception(at)
+    assert opened == [saved_project.course_brief]
+    assert f"Open this file in File Explorer or Finder: `{saved_project.course_brief}`" in texts(at.info)
+
+
 def test_export_lists_outputs_and_shows_canvas_html(saved_project):
     at = click(launch(saved_project), "Rebuild the Canvas page and course brief")
 
     assert_no_exception(at)
     assert "Rebuilt the Canvas syllabus page and the course brief from the saved course." in texts(at.success)
-    downloads = [el.proto.label for el in at.get("download_button")]
-    assert {"Download everything (.zip)", "Course brief"} <= set(downloads)
-    assert "Canvas syllabus page (HTML)" not in downloads
-    assert not [label for label in downloads if label.startswith("Download outputs/")]
+    assert "Download everything (.zip)" in [el.proto.label for el in at.get("download_button")]
+    buttons = [b.label for b in at.button]
+    assert "Course brief" in buttons
+    assert "Canvas syllabus page (HTML)" not in buttons
     assert at.code[0].value.startswith("<!-- Generated by Chalk")
     steps = [m.value for m in at.markdown if "Update Syllabus" in m.value]
     assert steps and "**View**, then **HTML Editor**" in steps[0]
@@ -1657,6 +1683,22 @@ def test_rollover_asks_for_the_new_class_time_and_location(saved_project):
     assert location.value == ""
     assert "becomes TBA" in location.help
     assert any("[class schedule](https://class-schedule.app.utah.edu/)" in c for c in texts(at.caption))
+
+
+def test_picking_new_class_days_fills_them_into_the_class_time(saved_project):
+    # Dec 9 UAT: Dave picked Wednesday; the class time should follow, leaving only the time to check.
+    course_data = load_course(saved_project)
+    save_course(
+        saved_project,
+        course_data.model_copy(update={"course": course_data.course.model_copy(update={"meeting_pattern": "Thursday 6:00 - 10:00 pm"})}),
+    )
+    at = launch(saved_project)
+
+    widget(at.multiselect, "Class meets on").set_value(["Wed"])
+    at = at.run()
+
+    assert_no_exception(at)
+    assert widget(at.text_input, "New class days and time").value == "Wednesday 6:00 - 10:00 pm"
 
 
 def test_rollover_has_no_option_for_moving_weeks_past_a_break(saved_project):

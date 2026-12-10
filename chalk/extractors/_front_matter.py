@@ -46,6 +46,11 @@ _MEETING_RE = re.compile(
 # something else, so it's never used for a meeting-pattern guess.
 _ANY_LABEL_RE = re.compile(r"^[A-Za-z][A-Za-z /&#'-]{0,40}:")
 _TITLE_NOISE_RE = re.compile(r"\bsyllabus\b", re.IGNORECASE)
+# A heading line that is only a label ("Classroom:", "Webinar (required):")
+# starts a section; "Time:" under a class one is the class time.
+_SECTION_LABEL_RE = re.compile(r"^[A-Za-z][^:]{0,40}:$")
+_CLASS_SECTION_RE = re.compile(r"^(?:class(?:room)?|lectures?|in[- ]person|class meetings?)\b[^:]*:$", re.IGNORECASE)
+_BARE_TIME_RE = re.compile(r"^times?\s*:\s*(.+)$", re.IGNORECASE)
 _TITLE_EDGE_CHARS = " \t-–—:,|·"
 # How the class is taught, written after the title and set off by a dash,
 # colon, pipe, or brackets: "Networking and Servers – Online", "Data
@@ -190,13 +195,27 @@ def term_line_index(lines: list[str], header_lines: list[str]) -> int | None:
 
 def _labeled_fields(lines: list[str]) -> dict:
     fields: dict = {}
+    in_class_section = False
     # A Word paragraph with soft line breaks ("Time: ...↵Location: ...")
     # holds a labeled line on each line.
     for part in (part for line in lines for part in line.split("\n")):
-        parsed = parse_labeled_line(part)
+        parsed = parse_labeled_line(part) or (_class_time(part) if in_class_section else None)
         if parsed and parsed[0] not in fields:
             fields[parsed[0]] = parsed[1]
+        if _SECTION_LABEL_RE.match(part.strip(_MARKUP_CHARS)):
+            in_class_section = bool(_CLASS_SECTION_RE.match(part.strip(_MARKUP_CHARS)))
     return fields
+
+
+def _class_time(line: str) -> tuple[str, str] | None:
+    """A bare "Time: Thursday 6:00 - 10:00 pm" under a "Classroom:" heading
+    is the class time (Dec 9 UAT). Elsewhere "Time:" is something else: in
+    the online IS 6640 it's the webinar (BACKLOG.md), so it's only read in
+    a class section, and only when it names a day and a time."""
+    match = _BARE_TIME_RE.match(line.strip(_MARKUP_CHARS))
+    if not match or not _MEETING_RE.search(match.group(1)):
+        return None
+    return "meeting_pattern", match.group(1).strip(_MARKUP_CHARS)
 
 
 def _guess_term(header: list[str]) -> str | None:

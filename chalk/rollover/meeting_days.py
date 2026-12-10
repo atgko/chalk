@@ -110,3 +110,70 @@ def meeting_days_changed_flag(meeting_pattern: str, meeting_days: tuple[int, ...
         f"The syllabus lists class meetings as \"{meeting_pattern}\", but this rollover checks "
         f"{format_meeting_days(meeting_days)} — update the class days and time to match."
     )
+
+
+_FULL_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_CODES = ("M", "T", "W", "R", "F", "Sa", "Su")
+_DAY_SEPARATOR_RE = re.compile(r"[\s/,&+]*")
+
+
+def with_meeting_days(pattern: str, days: tuple[int, ...]) -> str:
+    """`pattern` (the class days and time) with its days changed to `days`,
+    written the way it wrote them: "Thursday 6:00 - 10:00 pm" with Wed
+    picked is "Wednesday 6:00 - 10:00 pm", so only the time is left to
+    check (Dec 9 UAT). Days go in front of a pattern that names none;
+    with no days picked it's unchanged."""
+    if not days:
+        return pattern
+    tokens = [(match, _day_style(match.group())) for match in re.finditer(r"[A-Za-z]+", pattern)]
+    first = next((index for index, (_, style) in enumerate(tokens) if style), None)
+    if first is None:
+        return f"{_write_days(days, 'full', plural=False, slash=False)} {pattern}".strip()
+    last = _end_of_day_run(pattern, tokens, first)
+    start, end = tokens[first][0].start(), tokens[last][0].end()
+    styles = {style for _, style in tokens[first : last + 1] if style}
+    style = styles.pop() if len(styles) == 1 else "abbreviated"
+    plural = tokens[first][0].group().lower().endswith("days")
+    new_days = _write_days(days, style, plural=plural, slash="/" in pattern[start:end])
+    return pattern[:start] + new_days + pattern[end:]
+
+
+def _day_style(token: str) -> str | None:
+    """How `token` writes a day: "full" (Thursday), "abbreviated" (Thu,
+    Thurs), "code" (TR, MWF), or None if it isn't one."""
+    lower = token.lower()
+    name = lower.removesuffix("s") if lower.endswith("days") else lower
+    if name in _DAY_NAMES:
+        return "full" if name.endswith("day") else "abbreviated"
+    parts = _CODE_PART_RE.findall(token)
+    return "code" if parts and "".join(parts) == token else None
+
+
+def _end_of_day_run(pattern: str, tokens: list, first: int) -> int:
+    """The last day token in the run starting at `first`: days joined by
+    "/", ",", "&", or "and" ("Tues & Thurs", "Mondays and Wednesdays")."""
+    last, previous_end = first, tokens[first][0].end()
+    for index in range(first + 1, len(tokens)):
+        match, style = tokens[index]
+        if not _DAY_SEPARATOR_RE.fullmatch(pattern[previous_end : match.start()]):
+            break
+        if style:
+            last = index
+        elif match.group().lower() != "and":
+            break
+        previous_end = match.end()
+    return last
+
+
+def _write_days(days: tuple[int, ...], style: str, *, plural: bool, slash: bool) -> str:
+    ordered = sorted(days)
+    if style == "code":
+        return "".join(_CODES[day] for day in ordered)
+    names = [(_FULL_NAMES if style == "full" else DAY_ABBREVIATIONS)[day] for day in ordered]
+    if style == "full" and plural:
+        names = [f"{name}s" for name in names]
+    if slash:
+        return "/".join(names)
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"

@@ -23,8 +23,9 @@ from chalk.calendar_data import find_term, load_calendars
 from chalk.canvas_export import write_canvas_html
 from chalk.config import load_config
 from chalk.course_brief import write_course_brief
-from chalk.errors import ChalkError, ProjectError, TermNotInCalendarError
+from chalk.errors import ChalkError, ExtractionError, ProjectError, TermNotInCalendarError
 from chalk.extractors import extract_course
+from chalk.extractors._front_matter import extract_front_matter
 from chalk.extractors.consistency import ConsistencyResult
 from chalk.extractors.docx_extractor import read_term
 from chalk.extractors.meetings import week_count
@@ -34,7 +35,7 @@ from chalk.extractors.undated_schedule import (
     syllabus_lists_breaks,
 )
 from chalk.generation.engine import current_env
-from chalk.models import CourseData
+from chalk.models import CourseData, CourseInfo
 from chalk.pdf_import import (
     PdfReadMethod,
     converted_docx_name,
@@ -52,6 +53,7 @@ from chalk.rollover.class_details import (
     change_flags,
     class_detail_changes,
     document_lines,
+    keep_found,
     mentions_flag,
     other_time_mentions,
     updated_course_details,
@@ -59,6 +61,7 @@ from chalk.rollover.class_details import (
 from chalk.rollover.docx_rollover import write_rolled_over_docx
 from chalk.rollover.holiday_mentions import stale_holiday_flag
 from chalk.rollover.markdown_rollover import write_rolled_over_markdown
+from chalk.rollover.meeting_days import meeting_days_changed_flag, parse_meeting_days
 from chalk.rollover.pdf_rollover import PdfRolloverError, keeps_pdf_layout, write_rolled_over_pdf
 from chalk.rollover.preview import RolloverPreview, roll_over_course
 from chalk.rollover.season_change import is_season_change
@@ -318,7 +321,12 @@ def preview_rollover(
         breaks_not_observed=breaks_not_observed,
         on_progress=on_progress,
     )
-    text_changes, class_notes = class_detail_changes(course_data.course, class_time, location)
+    asks_details = class_time is not None or location is not None
+    season_changed = is_season_change(course_data.course.term, target_term)
+    lines = _syllabus_lines(paths, course_data) if asks_details or season_changed else []
+    as_written = _details_as_written(course_data.course, lines)
+    text_changes, class_notes = class_detail_changes(as_written, class_time, location)
+    text_changes, missing_notes = keep_found(text_changes, lines)
     details = updated_course_details(course_data.course, class_time, location)
     if details:
         rolled_over = rolled_over.model_copy(update={"course": rolled_over.course.model_copy(update=details)})
@@ -328,11 +336,9 @@ def preview_rollover(
         paths.course_brief,
     ]
     flags = [_duration_mismatch_flag(course_data, rolled_over.course.duration_weeks)]
-    flags += change_flags(text_changes) + class_notes
-    season_changed = is_season_change(course_data.course.term, target_term)
-    lines = _syllabus_lines(paths, course_data) if class_time is not None or season_changed else []
+    flags += change_flags(text_changes) + class_notes + missing_notes
     if class_time is not None:
-        flags.append(mentions_flag(other_time_mentions(lines, text_changes, course_data.course)))
+        flags.append(mentions_flag(other_time_mentions(lines, text_changes, as_written)))
     if season_changed:
         flags.append(stale_holiday_flag(lines, course_data, target_term, calendars))
     if is_converted_from_pdf(course_data.course.source_file):
@@ -341,8 +347,8 @@ def preview_rollover(
             files_to_write.insert(1, paths.syllabus_output("pdf"))
         flags.append(pdf_flag)
     flags = [flag for flag in flags if flag]
-    if flags:
-        preview = dataclasses.replace(preview, general_flags=[*flags, *preview.general_flags])
+    earlier = [flag for flag in preview.general_flags if not _days_now_match(flag, course_data, meeting_days, class_time)]
+    preview = dataclasses.replace(preview, general_flags=[*flags, *earlier])
 
     return RolloverPlan(
         original=course_data,
@@ -351,6 +357,36 @@ def preview_rollover(
         files_to_write=files_to_write,
         text_changes=tuple(text_changes),
     )
+
+
+def _days_now_match(flag: str, course_data: CourseData, meeting_days: tuple[int, ...], class_time: str | None) -> bool:
+    """Whether `flag` is the "update the class days and time" warning, made
+    moot by a new class time on the days picked (Dec 9 UAT: Dave typed a
+    Wednesday time for Wednesday and was still told to update it)."""
+    stale = meeting_days_changed_flag(course_data.course.meeting_pattern, meeting_days)
+    return flag == stale and bool(class_time) and set(parse_meeting_days(class_time)) == set(meeting_days)
+
+
+def _details_as_written(course: CourseInfo, lines: list[str]) -> CourseInfo:
+    """The course with its class time and location as the syllabus being
+    rewritten says them. Every rollover starts from the original syllabus,
+    but course.json holds the last rollover's (Dec 9 UAT: a second
+    rollover looked for "TBA", found nothing, and kept last term's room).
+    The syllabus's own text comes first; then what was saved on Review."""
+    if not lines:
+        return course
+    try:
+        read = extract_front_matter(lines)
+    except ExtractionError:
+        read = {}
+    text = "\n".join(lines)
+    updates = {}
+    for field in ("meeting_pattern", "location"):
+        candidates = (read.get(field) or "", getattr(course, field))
+        written = next((value for value in candidates if value.strip() and value.strip() in text), None)
+        if written is not None:
+            updates[field] = written
+    return course.model_copy(update=updates)
 
 
 def _syllabus_lines(paths: ProjectPaths, course_data: CourseData) -> list[str]:

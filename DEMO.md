@@ -24,7 +24,7 @@ The IS 6640 Word syllabus was already extracted: course details, four learning o
 - The target term defaults to **Fall 2027**. Click **Preview rollover**.
 - Every week moves to its new date (Week 1: Aug 24 → Aug 23). Fall Break 2027 (Oct 9–17) covers Week 8, so the preview says Week 8 and the weeks after it move a week later. (The project requirements' example only flagged it; since the Nov 10 UAT Chalk moves the weeks.) It also flags Labor Day landing on Week 3.
 - *"It never renumbers quizzes or exams, and it never writes anything until you confirm."* Click **Confirm rollover**.
-- Download **outputs/syllabus.docx** and open it in Word: the formatting is untouched, and only the dates changed.
+- Click **Syllabus (Word)** to open outputs/syllabus.docx in Word: the formatting is untouched, and only the dates changed.
 
 **3b. A different season (1 min).** Change the target term to **Spring 2027** and preview again. The Fall Break row becomes **Spring Break (3/6 – 3/14)**, and the preview explains the swap: *"This is a Fall → Spring rollover, so breaks come from the Spring 2027 calendar."* It also flags MLK Day, Presidents Day, and Week 9 landing in Spring Break. (A teammate found the old behavior, which kept "Fall Break", while testing. It's fixed.)
 
@@ -40,7 +40,7 @@ Upload **`IS-6640-Spring-2026-term-label-bug.docx`** and click **Extract course*
 - Content type **Quiz**, **Week 3** (Protocols and subnetting), Format **mixed**, with 3 multiple choice and 2 short answer.
 - Under **Source materials to use**, tick **week-3-subnetting-notes.md**. *"It grounds the quiz in the instructor's own notes, never a whole textbook."*
 - Point at **Estimated cost: up to ~$0.0x** before clicking **Generate**.
-- The draft opens with the **AI-generated draft** banner, followed by questions and an answer key. Click **Save**. It's written to `outputs/quizzes/week-3-quiz.md`, and any previous version is archived. Open the **Drafts** tab: *"every saved draft is here, by type and week."*
+- The draft opens with the **AI-generated draft** banner, followed by questions and an answer key. Click **Save**. It's written to `outputs/quizzes/week-3-quiz.docx`, next to the syllabus, and any previous version is archived. Open the **Drafts** tab: *"every saved draft is here, by type and week."*
 - Optionally, show a **Rubric**: *"rubric drafting only; it never grades student work."*
 
 **7. Evidence (1 min). Metrics tab.**

@@ -184,7 +184,7 @@ def render(paths: ProjectPaths) -> None:
             f"Extracted {pending.course_data.course.title}. Check it on the Review tab, "
             "then click Confirm and save."
         )
-        _render_converted_download(paths, pending)
+        _render_converted_file(paths, pending)
 
 
 def _pdf_method_choice(paths: ProjectPaths) -> PdfReadMethod:
@@ -211,11 +211,11 @@ def _pdf_method_choice(paths: ProjectPaths) -> PdfReadMethod:
     return method
 
 
-def _render_converted_download(paths: ProjectPaths, pending: PendingExtraction) -> None:
+def _render_converted_file(paths: ProjectPaths, pending: PendingExtraction) -> None:
     source = paths.root / pending.course_data.course.source_file
     if is_converted_from_pdf(source.name) and source.is_file():
         st.caption("Chalk made this Word file from your PDF — it's what rollover will update.")
-        common.download_button(source, paths, key_prefix="converted-pdf")
+        common.open_button(source, paths, key_prefix="converted-pdf", label="Open the Word file")
 
 
 def _apply(outcome: UploadOutcome, *, elsewhere: bool = False) -> None:

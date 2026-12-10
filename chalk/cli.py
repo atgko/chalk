@@ -359,7 +359,7 @@ def _cmd_generate(args, console: _Console) -> int:
     console.say(f"Estimated cost: {format_cost(estimate, prefix='up to ~')}. Generating…")
     draft = generate(paths, course_data, request)
     path = save_draft(paths, draft)
-    console.say(f"Wrote {_relative(path, paths)}")
+    console.say(f"Wrote {_relative(path, paths)} (the draft's Markdown is in {_relative(draft.output_path, paths)})")
     console.say(
         f"Tokens: {draft.input_tokens:,} in / {draft.output_tokens:,} out · Cost: {format_cost(draft.cost_usd)}"
     )
