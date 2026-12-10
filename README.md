@@ -164,15 +164,15 @@ Choose a content type: quiz, discussion prompts, assignment, rubric, summary, or
 - **Assignment Creator / Enhancer:** choose **Create a new assignment** or **Improve an existing assignment** (paste it or upload it). The more context you give, the more tailored the result. Assignments follow the educational framework chosen under **Settings → More settings**: Backward Design (the default), Fink's Taxonomy of Significant Learning, Constructive Alignment, or None. Tick **Include a task where students use AI as part of their learning** to add a task where students use an AI tool, document how, and reflect on its limits.
 - The **estimated maximum cost** is shown before you click **Generate**.
 
-The draft appears for review. **Save** writes it to the course, **Regenerate** makes a new one (after asking), and **Discard** throws it away. If a draft already exists for that week, you're asked before it's replaced, and the old one is archived. Download any draft except slides as Word or PDF, ready to hand out, or as markdown. Every saved draft starts with an "AI-generated draft — review and edit before use" banner; the Word and PDF versions leave it out, since they're meant for students.
+The draft appears for review. Pick a **File type** (Word, PDF, or markdown; slides are always markdown) and click **Save**: the file goes into the course's `outputs` folder, for example `outputs/quizzes/week-3-quiz.docx`, next to the syllabus. **Regenerate** makes a new one (after asking), and **Discard** throws it away. If a draft already exists for that week, you're asked before it's replaced, and the old one is archived. Chalk keeps its own markdown copy of each draft in the course's `drafts` folder for the Drafts tab; it starts with an "AI-generated draft — review and edit before use" banner, which the Word and PDF files leave out, since they're meant for students.
 
 ### Drafts
 
-Every draft you've saved, grouped by type and in week order. Open one to read it and download it as Word, PDF, or markdown (slides as markdown only). **Show** narrows the list to one type. To delete a draft, tick the confirm box and click **Delete**; the file is archived, so it can still be recovered.
+Every draft you've saved, grouped by type and in week order. Open one to read it, open the files saved from it (**Open week-3-quiz.docx**), or save it into the course folder as another file type. **Show** narrows the list to one type. To delete a draft, tick the confirm box and click **Delete**; Chalk's copy is archived, so it can still be recovered, and the Word or PDF files you saved stay where they are.
 
 ### Export
 
-Download any output, grouped as Syllabus, Course materials, and Course brief, or **Download everything (.zip)**. **Open the folder** shows the files on your computer.
+Every output, grouped as Syllabus, Course materials, and Course brief. Click one to open it in Word or your PDF reader, straight from the course folder, so there's only ever one copy to edit. **Open the folder** shows the files on your computer, and **Download everything (.zip)** is for sending them to someone. If a file is open in Word (or OneDrive is still syncing it), the zip leaves it out and says so in a NOT-INCLUDED.txt inside, and a rollover asks you to close it first.
 
 The **Canvas syllabus page** is shown in a box with a copy button. In Canvas, open your syllabus page, switch the editor to HTML view, and paste it in place of the template. Chalk rebuilds the Canvas page and course brief on every save and rollover; to rebuild them by hand, open **Canvas page or course brief out of date?** at the bottom.
 
@@ -218,7 +218,9 @@ IS-6640-Fall-2027/
     canvas.html      Canvas syllabus page
     course-brief.md  One-page course overview
     quizzes/  discussions/  assignments/  rubrics/  summaries/  slides/
+                     The course materials you saved, as Word, PDF, or markdown
     .archive/        Every previous version, timestamped
+  drafts/            Chalk's markdown copy of each draft, for the Drafts tab
   prompts/           The instructions Chalk gives the AI, editable as plain text
   data/              This course's copy of the academic calendar
 ```
@@ -229,7 +231,7 @@ IS-6640-Fall-2027/
 
 ### Source materials
 
-Source materials are your own notes, summaries, excerpts, and handouts (PDF, Word, markdown, or plain text). On the Generate tab, open **Add source materials**, choose files, and click **Add to project**. Then tick the ones relevant to the week you're generating for. Up to about 24,000 characters of them are used per draft; anything beyond that is cut off with a note. Scanned PDFs contribute nothing.
+Source materials are your own slides, notes, summaries, excerpts, and handouts (PowerPoint, PDF, Word, markdown, or plain text). From PowerPoint, Chalk reads each slide's text and speaker notes, in slide order; pictures and charts on a slide aren't read, so put the point of a chart in its notes. Older `.ppt` files need saving as `.pptx` first (in PowerPoint: **File → Save As → PowerPoint Presentation**). On the Generate tab, open **Add source materials**, choose files, and click **Add to project**. Then tick the ones relevant to the week you're generating for. Up to about 24,000 characters of them are used per draft; anything beyond that is cut off with a note. Scanned PDFs contribute nothing.
 
 **Don't add whole textbooks** (copyright): add your own summaries or short excerpts. **Never add student work, grades, rosters, or emails** to source materials.
 
@@ -381,8 +383,14 @@ Confirm to replace it. The old draft is archived, not lost.
 **"A rubric needs an assignment name and a description of the assignment."**
 Enter both, or upload the assignment description as a file.
 
-**"'…' can't be added. Supported source files: .pdf, .docx, .md, .txt."**
+**"'…' can't be added. Supported source files: .pdf, .docx, .pptx, .md, .txt."**
 Convert the file to one of those types first.
+
+**"'…' is an older PowerPoint file, which Chalk can't read."**
+In PowerPoint, choose **File → Save As → PowerPoint Presentation (.pptx)** and add that file.
+
+**"… is open in another program, or OneDrive is still syncing it, so Chalk can't replace it."**
+Close the file in Word (or wait a moment for OneDrive to finish), then try again.
 
 **"The prompt template … is missing {…}."** / **"The prompt template … couldn't be read."**
 An edited file in the course's `prompts` folder lost a required `{placeholder}` or isn't plain text. Put it back, or delete the file to use Chalk's default ([REFERENCE.md](REFERENCE.md#5-customizing-prompt-templates)).

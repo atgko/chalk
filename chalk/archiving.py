@@ -18,6 +18,7 @@ import shutil
 from pathlib import Path
 
 from chalk import metrics
+from chalk.errors import FileInUseError
 
 
 def archive_before_write(
@@ -38,7 +39,10 @@ def archive_before_write(
     archive_dir = path.parent / ".archive"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archived_path = archive_dir / f"{path.stem}-{timestamp}{path.suffix}"
-    shutil.move(str(path), str(archived_path))
+    try:
+        shutil.move(str(path), str(archived_path))
+    except PermissionError:
+        raise FileInUseError(path) from None
 
     if eval_log_path is not None:
         metrics.append_event(

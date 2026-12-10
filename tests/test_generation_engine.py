@@ -188,15 +188,17 @@ def test_invalid_requests_are_plain_errors(tmp_project, course, request_, messag
 @pytest.mark.parametrize(
     ("request_", "relative"),
     [
-        (GenerationRequest("quiz", week_number=3), "outputs/quizzes/week-3-quiz.md"),
-        (GenerationRequest("discussion", week_number=3), "outputs/discussions/week-3-discussion.md"),
-        (GenerationRequest("summary", week_number=3), "outputs/summaries/week-3-summary.md"),
-        (GenerationRequest("slides", week_number=3), "outputs/slides/week-3-slides.md"),
-        (GenerationRequest("rubric", assignment_name="Lab 3: VLANs & Trunks!"), "outputs/rubrics/lab-3-vlans-trunks-rubric.md"),
-        (GenerationRequest("rubric", assignment_name="???"), "outputs/rubrics/assignment-rubric.md"),
+        (GenerationRequest("quiz", week_number=3), "drafts/quizzes/week-3-quiz.md"),
+        (GenerationRequest("discussion", week_number=3), "drafts/discussions/week-3-discussion.md"),
+        (GenerationRequest("summary", week_number=3), "drafts/summaries/week-3-summary.md"),
+        (GenerationRequest("slides", week_number=3), "drafts/slides/week-3-slides.md"),
+        (GenerationRequest("rubric", assignment_name="Lab 3: VLANs & Trunks!"), "drafts/rubrics/lab-3-vlans-trunks-rubric.md"),
+        (GenerationRequest("rubric", assignment_name="???"), "drafts/rubrics/assignment-rubric.md"),
     ],
 )
 def test_output_paths_follow_the_prd(tmp_project, request_, relative):
+    # The Markdown working copy; the instructor's copy goes in outputs/ on Save.
+    output_path_for(tmp_project, request_).parent.mkdir(parents=True, exist_ok=True)
     assert output_path_for(tmp_project, request_) == tmp_project.root / relative
 
 
@@ -204,7 +206,7 @@ def test_overwrite_warning_uses_the_prd_wording(tmp_project):
     request_ = GenerationRequest("quiz", week_number=3)
     assert overwrite_warning(tmp_project, request_) is None
 
-    output_path_for(tmp_project, request_).write_text("old", encoding="utf-8")
+    _write(output_path_for(tmp_project, request_), "old")
 
     assert overwrite_warning(tmp_project, request_) == (
         "A quiz already exists for Week 3. Generating a new one will archive the old version. Continue?"
@@ -213,7 +215,7 @@ def test_overwrite_warning_uses_the_prd_wording(tmp_project):
 
 def test_overwrite_warning_for_a_rubric_names_the_assignment(tmp_project):
     request_ = GenerationRequest("rubric", assignment_name="Lab 3")
-    output_path_for(tmp_project, request_).write_text("old", encoding="utf-8")
+    _write(output_path_for(tmp_project, request_), "old")
     assert overwrite_warning(tmp_project, request_).startswith("A rubric already exists for “Lab 3”.")
 
 
@@ -226,7 +228,7 @@ def test_generate_returns_a_bannered_draft_without_writing_it(tmp_project, cours
     assert draft.text.startswith(
         "> **AI-generated draft** — review and edit before use. Generated 2026-09-24 using gpt-4o.\n\n## Questions"
     )
-    assert draft.output_path == tmp_project.outputs_dir / "quizzes" / "week-3-quiz.md"
+    assert draft.output_path == tmp_project.drafts_dir / "quizzes" / "week-3-quiz.md"
     assert not draft.output_path.exists()
     _prompt, system, max_tokens = llm.calls[0]
     assert system == SYSTEM_PROMPT
@@ -239,7 +241,7 @@ def test_generate_logs_tokens_and_cost_but_never_content(tmp_project, course, ll
     event = metrics.read_events_by_type(tmp_project.eval_log, "generation")[-1]
     assert event["content_type"] == "quiz"
     assert event["week_number"] == 3
-    assert event["output_file"] == "outputs/quizzes/week-3-quiz.md"
+    assert event["output_file"] == "drafts/quizzes/week-3-quiz.md"
     assert (event["input_tokens"], event["output_tokens"]) == (1200, 400)
     assert event["cost_usd"] == pytest.approx(1.2 * 0.0025 + 0.4 * 0.010)
     assert draft.cost_usd == event["cost_usd"]
@@ -294,10 +296,44 @@ def test_save_draft_writes_and_archives_the_previous_version(tmp_project, course
 
     path = save_draft(tmp_project, second)
 
-    assert "Second version" in path.read_text(encoding="utf-8")
-    archived = list((path.parent / ".archive").iterdir())
+    # The instructor's copy is Word, in outputs/; the Markdown is Chalk's, in drafts/ (Dec 9 UAT).
+    assert path == tmp_project.outputs_dir / "quizzes" / "week-3-quiz.docx"
+    assert "Second version" in _docx_text(path)
+    assert "AI-generated draft" not in _docx_text(path)  # student-facing
+    assert "Second version" in second.output_path.read_text(encoding="utf-8")
+    archived = list((second.output_path.parent / ".archive").iterdir())
     assert len(archived) == 1 and "What is a subnet?" in archived[0].read_text(encoding="utf-8")
+    assert len(list((path.parent / ".archive").iterdir())) == 1
+    assert not list(tmp_project.outputs_dir.rglob("*.md"))
     assert metrics.read_events_by_type(tmp_project.eval_log, "archive")
+
+
+def test_save_draft_in_the_format_the_instructor_picked(tmp_project, course, llm):
+    draft = generate(tmp_project, course, GenerationRequest("quiz", week_number=3, source_files=NOTES), today=TODAY)
+
+    assert save_draft(tmp_project, draft, "PDF (.pdf)").read_bytes().startswith(b"%PDF")
+    markdown = save_draft(tmp_project, draft, "Markdown (.md)")
+    assert markdown == tmp_project.outputs_dir / "quizzes" / "week-3-quiz.md"
+
+
+def test_slides_are_saved_as_markdown_whatever_the_format(tmp_project, course, llm):
+    draft = generate(tmp_project, course, GenerationRequest("slides", week_number=1, source_files=NOTES), today=TODAY)
+
+    path = save_draft(tmp_project, draft, "Word (.docx)")
+
+    assert path == tmp_project.outputs_dir / "slides" / "week-1-slides.md"
+    assert path.read_text(encoding="utf-8") == draft.text
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _docx_text(path):
+    from docx import Document
+
+    return "\n".join(paragraph.text for paragraph in Document(str(path)).paragraphs)
 
 
 def test_unknown_model_name_in_the_banner_when_env_is_missing(tmp_project, course, llm, monkeypatch):

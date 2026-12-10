@@ -102,6 +102,30 @@ def test_pdf_without_text_or_corrupt_pdf_yields_empty_text(tmp_path):
     assert read_source_text(corrupt) == ""
 
 
+def test_reads_a_powerpoint_deck_in_slide_order_with_speaker_notes(tmp_path):
+    # Dec 9 UAT: lecture slides are most of an instructor's source material.
+    from tests.fixtures.pptx_builder import build_deck
+
+    deck = build_deck(
+        tmp_path / "week3.pptx",
+        [
+            (["Subnetting", "Why we split networks"], ""),
+            (["CIDR notation", "/24 means 255.255.255.0"], "Draw the /24 on the board first."),
+        ],
+    )
+
+    assert read_source_text(deck) == (
+        "Slide 1\nSubnetting\nWhy we split networks\n\n"
+        "Slide 2\nCIDR notation\n/24 means 255.255.255.0\nSpeaker notes: Draw the /24 on the board first."
+    )
+
+
+def test_a_damaged_powerpoint_yields_empty_text(tmp_path):
+    broken = tmp_path / "broken.pptx"
+    broken.write_bytes(b"PK not really a deck")
+    assert read_source_text(broken) == ""
+
+
 def test_file_with_no_extractable_text_says_so(tmp_project):
     (tmp_project.source_dir / "scan.pdf").write_bytes(b"%PDF-1.4 garbage")
     assert "(No extractable text in this file.)" in build_source_context(tmp_project, ["scan.pdf"])

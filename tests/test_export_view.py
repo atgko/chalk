@@ -20,8 +20,9 @@ def test_outputs_are_grouped_and_named_plainly(tmp_project):
         tmp_project,
         "canvas.html",
         "course-brief.md",
-        "quizzes/week-1-quiz.md",
-        "rubrics/final-project-rubric.md",
+        "quizzes/week-1-quiz.docx",
+        "rubrics/final-project-rubric.pdf",
+        "slides/week-2-slides.md",
         "syllabus.pdf",
         "syllabus.docx",
     )
@@ -30,7 +31,7 @@ def test_outputs_are_grouped_and_named_plainly(tmp_project):
 
     assert [(title, [label for label, _ in items]) for title, items in sections] == [
         ("Syllabus", ["Syllabus (Word)", "Syllabus (PDF)"]),
-        ("Course materials", ["Week 1 quiz", "Final project rubric"]),
+        ("Course materials", ["Week 1 quiz (Word)", "Final project rubric (PDF)", "Week 2 slides (Markdown)"]),
         ("Course brief", ["Course brief"]),
     ]
 

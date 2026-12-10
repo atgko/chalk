@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+from pathlib import Path
 
 import pytest
 
@@ -184,7 +185,7 @@ def test_adding_a_file_already_in_source_leaves_it_in_place(tmp_project):
 def test_add_rejects_unsupported_file_types(tmp_project, tmp_path):
     image = tmp_path / "diagram.png"
     image.write_bytes(b"png")
-    with pytest.raises(ProjectError, match=r"\.pdf, \.docx, \.md, \.txt"):
+    with pytest.raises(ProjectError, match=r"\.pdf, \.docx, \.pptx, \.md, \.txt"):
         add_source(tmp_project, image)
 
 
@@ -268,6 +269,44 @@ def test_zip_outputs_contains_every_current_output(tmp_project):
     with zipfile.ZipFile(io.BytesIO(zip_outputs(tmp_project))) as archive:
         assert sorted(archive.namelist()) == ["canvas.html", "quizzes/week-1-quiz.md"]
         assert archive.read("canvas.html") == b"<table>"
+
+
+def test_zip_outputs_leaves_out_a_file_open_elsewhere_and_says_so(tmp_project, monkeypatch):
+    # Word or OneDrive can hold syllabus.docx so it can't be read (Dec 9 UAT):
+    # the zip is still made, with a note naming what's missing.
+    (tmp_project.outputs_dir / "canvas.html").write_text("<table>", encoding="utf-8")
+    locked = tmp_project.outputs_dir / "syllabus.docx"
+    locked.write_bytes(b"docx")
+    real_write = zipfile.ZipFile.write
+
+    def write(self, filename, arcname=None, *args, **kwargs):
+        if Path(filename) == locked:
+            raise PermissionError(13, "Permission denied")
+        return real_write(self, filename, arcname, *args, **kwargs)
+
+    monkeypatch.setattr(zipfile.ZipFile, "write", write)
+
+    with zipfile.ZipFile(io.BytesIO(zip_outputs(tmp_project))) as archive:
+        assert sorted(archive.namelist()) == ["NOT-INCLUDED.txt", "canvas.html"]
+        assert "syllabus.docx" in archive.read("NOT-INCLUDED.txt").decode("utf-8")
+
+
+def test_a_powerpoint_can_be_added_as_source_material(tmp_project, tmp_path):
+    from tests.fixtures.pptx_builder import build_deck
+
+    deck = build_deck(tmp_path / "week3.pptx", [(["Subnetting"], "")])
+
+    assert add_source(tmp_project, deck) == tmp_project.source_dir / "week3.pptx"
+
+
+def test_an_old_ppt_file_is_refused_with_how_to_save_it_as_pptx(tmp_project, tmp_path):
+    old = tmp_path / "week3.ppt"
+    old.write_bytes(b"\xd0\xcf\x11\xe0")
+
+    with pytest.raises(ProjectError) as caught:
+        add_source(tmp_project, old)
+
+    assert "Save As" in caught.value.user_message and ".pptx" in caught.value.user_message
 
 
 # ---- list_projects (launch screen) -----------------------------------------------

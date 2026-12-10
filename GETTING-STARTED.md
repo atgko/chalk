@@ -74,9 +74,9 @@ The sample files for uploading are in the demo project's folder at **`Documents/
 
 2. **Rollover tab.** Leave the target term on **Fall 2027** and click **Preview rollover**.
    ✅ **Check:** Week 1 goes from Aug 24 to Aug 23, and two yellow notes appear: *Labor Day 2027 is Sep 6 — confirm Week 3 timing*, and that Fall Break covers Week 8, so Week 8 and the weeks after it move a week later.
-   Then click **Confirm rollover**. ✅ **Check:** *"Rollover complete"* with download buttons.
+   Then click **Confirm rollover**. ✅ **Check:** *"Rollover complete"* with a button for each new file.
 
-3. **Export tab.** Download **outputs/syllabus.docx** and open it in Word.
+3. **Export tab.** Click **Syllabus (Word)**: outputs/syllabus.docx opens in Word.
    ✅ **Check:** the dates in the schedule now start 8/23, the term says Fall 2027, and nothing else about the document changed. The **Canvas HTML** box at the bottom has a copy button.
 
 4. **Upload tab.** Choose **`IS-6640-Spring-2026-term-label-bug.docx`** from `try-these` and click **Extract course**.

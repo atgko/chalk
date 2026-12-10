@@ -1,6 +1,7 @@
 """Export tab (PRD section 7.2): the current outputs, grouped by what they
-are and named plainly, plus download-all-as-zip; then the Canvas syllabus
-page (how to paste it in, a preview, and a copyable HTML block)."""
+are and named plainly, each opened where it is in the course folder, plus
+download-all-as-zip for sending them on; then the Canvas syllabus page
+(how to paste it in, a preview, and a copyable HTML block)."""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ _FORMAT_NAMES = {".docx": "Word", ".pdf": "PDF", ".md": "Markdown"}
 _MATERIAL_FOLDERS = tuple(spec.output_subdir for spec in SPECS.values())
 _SECTION_NOTES = {
     "Syllabus": "The syllabus as Chalk last wrote it, from Confirm rollover.",
-    "Course materials": "Drafts saved from Generate, as Markdown. For Word or PDF, open one on the Drafts tab.",
+    "Course materials": "Saved from Generate or the Drafts tab. To save one as another file type, use the Drafts tab.",
     "Course brief": (
         "The one-page summary Chalk gives the AI when it drafts course materials. Rebuilt whenever you "
         "save the course or roll it over."
@@ -37,7 +38,7 @@ def render(paths: ProjectPaths, course_data: CourseData) -> None:
     else:
         st.download_button(
             "Download everything (.zip)",
-            data=zip_outputs(paths),
+            data=lambda: zip_outputs(paths),  # built on click, not on every rerun
             file_name=f"{paths.root.name}-outputs.zip",
             mime="application/zip",
             type="primary",
@@ -55,8 +56,8 @@ def render_saved_location(paths: ProjectPaths, *, key_prefix: str) -> None:
     folder (Nov 9 UAT: instructors got lost looking for their files)."""
     location_col, button_col = st.columns([4, 1], vertical_alignment="center")
     location_col.caption(
-        f"Saved on this computer in `{paths.outputs_dir}`. A download button saves another copy "
-        "to your browser's Downloads folder."
+        f"Saved on this computer in `{paths.outputs_dir}`. Open a file to edit it there; the zip "
+        "is for sending everything to someone."
     )
     if button_col.button("Open the folder", key=f"{key_prefix}-open-outputs") and not open_in_file_manager(
         paths.outputs_dir
@@ -68,7 +69,7 @@ def output_sections(files: list[Path], paths: ProjectPaths) -> list[tuple[str, l
     """The output files as (section title, [(button label, path)]), in the
     order the tab shows them, leaving out empty sections.
 
-    The Canvas page has no download button: it only goes on Canvas by
+    The Canvas page has no button: it only goes on Canvas by
     pasting into the HTML editor, from the copy box below the files, and
     the file opened on its own shows code or an unstyled page (Nov 12)."""
     sections: dict[str, list[tuple[str, Path]]] = {title: [] for title in _SECTION_NOTES}
@@ -85,19 +86,23 @@ def describe(path: Path, paths: ProjectPaths) -> tuple[str, str]:
     if path.parent == paths.outputs_dir and path.stem == "syllabus" and path.suffix in _FORMAT_NAMES:
         return "Syllabus", f"Syllabus ({_FORMAT_NAMES[path.suffix]})"
     if path == paths.canvas_html:
-        # Named for Rollover's "Files to be written"; never a download button.
+        # Named for Rollover's "Files to be written"; never a button.
         return "Canvas syllabus page", "Canvas syllabus page (HTML)"
     if path == paths.course_brief:
         return "Course brief", "Course brief"
-    if path.parent.parent == paths.outputs_dir and path.parent.name in _MATERIAL_FOLDERS and path.suffix == ".md":
+    if (
+        path.parent.parent == paths.outputs_dir
+        and path.parent.name in _MATERIAL_FOLDERS
+        and path.suffix in _FORMAT_NAMES
+    ):
         name = path.stem.replace("-", " ")
-        return "Course materials", name[:1].upper() + name[1:]
+        return "Course materials", f"{name[:1].upper()}{name[1:]} ({_FORMAT_NAMES[path.suffix]})"
     return "Other files", common.relative(path, paths).removeprefix("outputs/")
 
 
 def render_sections(paths: ProjectPaths, files: list[Path], *, key_prefix: str) -> None:
     """The files as the Export tab groups them: a bordered box per section
-    with plainly named download buttons. The Rollover tab shows the files
+    with a plainly named Open button per file. The Rollover tab shows the files
     it just wrote this way too."""
     for title, items in output_sections(files, paths):
         _render_section(paths, title, items, key_prefix)
@@ -111,7 +116,7 @@ def _render_section(paths: ProjectPaths, title: str, items: list[tuple[str, Path
             columns = st.columns(_BUTTONS_PER_ROW)
             for column, (label, path) in zip(columns, items[start : start + _BUTTONS_PER_ROW], strict=False):
                 with column:
-                    common.download_button(path, paths, key_prefix=key_prefix, label=label)
+                    common.open_button(path, paths, key_prefix=key_prefix, label=label)
 
 
 def _render_rebuild(paths: ProjectPaths, course_data: CourseData) -> None:

@@ -86,6 +86,13 @@ In a demo on Nov 9, Dave ran the undergraduate and graduate syllabi for their Ne
 **Files and packaging**
 
 
+**To check by hand (Dec 9 UAT fixes, fix/uat-dave-walkthrough)**
+
+- [ ] Saving drafts (item 1): generate a quiz, leave **File type** on Word, click **Save**. The message names `outputs/quizzes/week-N-quiz.docx`, and **Open the folder** on Export shows it there with no .md beside it. On Drafts, **Open week-N-quiz.docx** opens it in Word; save it as PDF and check both are listed. Open a course that has drafts saved by v0.2.0: they should still be on the Drafts tab, and their .md files gone from `outputs/` (slides stay).
+- [ ] Opening files (item 1): on Export, click **Syllabus (Word)**: it opens in Word from the course folder, not Downloads. With it still open in Word, run another rollover: Chalk should say to close it, not show an error. Click **Download everything (.zip)** with it open: the zip has NOT-INCLUDED.txt naming it. Try this in a OneDrive folder on Windows, where Dave hit it.
+- [ ] Class time and room (item 2): with Dave's in-person syllabus, Review shows **Class days and time** "Thursday 6:00 - 10:00 pm (start 10/1)". On Rollover pick Wed: the class time changes to "Wednesday …". Type a room, preview, confirm: both change at the top of syllabus.docx. Roll over a second time with another room: it changes again. Is "(start 10/1)" worth dropping automatically?
+- [ ] PowerPoint (item 4): add a .pptx with speaker notes on Generate → Add source materials, tick it, and generate a summary. Does the draft use the slides? Add an old .ppt: the message should say how to save it as .pptx.
+
 **To check by hand (work done overnight Nov 9–10)**
 
 Each item below was built and covered by automated tests, but needs a person to look at it in the app.
@@ -122,7 +129,7 @@ Built while the team was away, each with automated tests; these need a person in
 - **P2: Rows cut at a page break are rejoined by a guess.** The first paragraph carried onto the next page is joined to the one above unless that ended a sentence. A complete line like "Project Artifact #2A: Scope Plan" followed by a new item on the next page would be wrongly joined. Keeping the previous page's line positions would make this exact.
 - **P3: Scanned PDFs (OCR).** Out of scope; Chalk explains and suggests saving as Word.
 - **P2: Markdown has none of the Word path's new tolerance.** No month-name dates, no split tables, no extra columns. Markdown is Chalk's own format, so this matters less, but the README should keep saying so.
-- **P3: Meeting pattern stays blank when it's only in a labeled line like "Time:"**. That's deliberate (in IS 6640, "Time:" is the webinar, not the class).
+- **P3: Meeting pattern stays blank when it's only in a "Time:" line outside a class heading.** Read under "Classroom:" (or "Class", "Lecture") since Dec 9; elsewhere it's deliberate (in the online IS 6640, "Time:" is the webinar, not the class).
 - **P3: The objectives list stops at any short ALL-CAPS line**, so an objective written in all caps would end it early.
 
 ## Rollover

@@ -49,3 +49,27 @@ def test_multiple_archives_of_the_same_filename_do_not_collide(tmp_path):
     archive_dir = tmp_path / ".archive"
     archived_files = sorted(p.name for p in archive_dir.iterdir())
     assert archived_files == ["syllabus-20260923-100000.docx", "syllabus-20260923-110000.docx"]
+
+
+def test_a_file_open_in_another_program_raises_a_plain_message(tmp_path, monkeypatch):
+    # Word (or OneDrive syncing) holds outputs/syllabus.docx: Windows refuses the move (Dec 9 UAT).
+    import shutil
+
+    import pytest
+
+    from chalk.errors import FileInUseError
+
+    path = tmp_path / "syllabus.docx"
+    path.write_text("v1", encoding="utf-8")
+
+    def locked(*_args):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(shutil, "move", locked)
+
+    with pytest.raises(FileInUseError) as caught:
+        archive_before_write(path)
+
+    assert "syllabus.docx" in caught.value.user_message
+    assert "close it" in caught.value.user_message.lower()
+    assert path.exists()

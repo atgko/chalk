@@ -22,12 +22,12 @@ from chalk.generation.course_level import (
     has_ai_task_section,
     level_from_course_number,
 )
-from chalk.generation.document_export import can_export
 from chalk.generation.educational_frameworks import FRAMEWORK_LABELS, load_main_framework
 from chalk.generation.engine import (
     GeneratedDraft,
     GenerationRequest,
     current_env,
+    draft_subject,
     estimate_cost,
     generate,
     overwrite_warning,
@@ -45,7 +45,13 @@ from chalk.generation.specs import (
     ContentSpec,
 )
 from chalk.models import CourseData
-from chalk.project import SOURCE_SUFFIXES, ProjectPaths, add_source, list_source_files
+from chalk.project import (
+    OLD_POWERPOINT_SUFFIX,
+    SOURCE_SUFFIXES,
+    ProjectPaths,
+    add_source,
+    list_source_files,
+)
 from ui import background, common, session
 from ui.upload_view import save_upload
 
@@ -178,7 +184,7 @@ def _request_form(paths: ProjectPaths, course_data: CourseData, spec: ContentSpe
     if materials:
         fields["source_files"] = tuple(st.multiselect(SOURCES_LABEL, materials, key=SOURCES_KEY))
     else:
-        st.caption("No source materials added yet. Add a reading, handout, or notes below to generate a draft.")
+        st.caption("No source materials added yet. Add slides, a reading, a handout, or notes below to generate a draft.")
     _render_source_uploader(paths)
     st.caption("* Required")
     return GenerationRequest(**fields)
@@ -230,8 +236,9 @@ def _quiz_options() -> None:
 def _render_source_uploader(paths: ProjectPaths) -> None:
     with st.expander("Add source materials"):
         files = st.file_uploader(
-            "Your summaries, notes, or excerpts (PDF, DOCX, MD, TXT)",
-            type=[suffix.lstrip(".") for suffix in SOURCE_SUFFIXES],
+            "Your slides, readings, notes, or excerpts (PowerPoint, PDF, Word, Markdown, or text)",
+            # .ppt too, so an older PowerPoint file gets told how to convert it.
+            type=[suffix.lstrip(".") for suffix in (*SOURCE_SUFFIXES, OLD_POWERPOINT_SUFFIX)],
             accept_multiple_files=True,
             key="source-upload",
         )
@@ -404,13 +411,13 @@ def _apply_finished_job() -> None:
 
 
 def _describe(request: GenerationRequest) -> str:
-    subject = _subject(request)
+    subject = draft_subject(request)
     label = SPECS[request.content_type].label
     return f"{label}, {subject}" if subject else label
 
 
 def _render_draft(paths: ProjectPaths, course_data: CourseData, draft: GeneratedDraft) -> None:
-    st.subheader(f"Draft for review — {common.relative(draft.output_path, paths)}")
+    st.subheader(f"Draft for review — {_describe(draft.request)}")
     st.caption(
         f"{draft.model} · {draft.input_tokens:,} tokens in / {draft.output_tokens:,} out · "
         f"Cost: {format_cost(draft.cost_usd)}"
@@ -436,16 +443,9 @@ def _render_draft(paths: ProjectPaths, course_data: CourseData, draft: Generated
             "find. Generate a new version, or label the task before sharing the assignment."
         )
 
-    request = draft.request
-    if can_export(request.content_type):
-        st.markdown("### Export")
-        common.export_buttons(
-            draft.text,
-            content_type=request.content_type,
-            subject=_subject(request),
-            base_name=draft.output_path.stem,
-            key="generate-export",
-        )
+    # Saved straight into the course folder in the file type picked, not
+    # downloaded: the Markdown and the Word copy ended up in two places (Dec 9 UAT).
+    file_format = common.file_type_choice(draft.request.content_type, key="generate-save")
 
     if session.regenerate_requested():
         st.warning("Generate a new version? This makes another paid call. The current draft will be discarded.")
@@ -458,10 +458,10 @@ def _render_draft(paths: ProjectPaths, course_data: CourseData, draft: Generated
         return
 
     save_col, regenerate_col, discard_col = st.columns(3)
-    if save_col.button("Save", type="primary"):
-        saved = save_draft(paths, draft)
+    if save_col.button("Save", type="primary", help="Saves it in this course's outputs folder."):
+        saved = save_draft(paths, draft, file_format)
         session.set_draft(None)
-        session.flash(f"Saved {common.relative(saved, paths)}. Previous versions, if any, were archived.")
+        session.flash(f"{common.saved_message(saved, paths)} Previous versions, if any, were archived.")
         st.rerun()
     if regenerate_col.button("Regenerate"):
         session.request_regenerate(True)
@@ -471,7 +471,3 @@ def _render_draft(paths: ProjectPaths, course_data: CourseData, draft: Generated
         st.rerun()
 
 
-def _subject(request: GenerationRequest) -> str:
-    if SPECS[request.content_type].per_week:
-        return f"Week {request.week_number}"
-    return request.assignment_name.strip()

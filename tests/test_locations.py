@@ -62,3 +62,20 @@ def test_open_in_file_manager_reports_a_computer_that_cant(monkeypatch, tmp_path
     monkeypatch.setattr(locations.subprocess, "Popen", fail)
 
     assert locations.open_in_file_manager(tmp_path) is False
+
+
+def test_open_file_opens_the_file_where_it_is(monkeypatch, tmp_path):
+    # Dec 9 UAT: the syllabus opens from the course folder, not a copy in Downloads.
+    syllabus = tmp_path / "syllabus.docx"
+    syllabus.write_bytes(b"docx")
+    opened = []
+    monkeypatch.setattr(locations.sys, "platform", "darwin")
+    monkeypatch.setattr(locations.subprocess, "Popen", lambda command: opened.append(command))
+
+    assert locations.open_file(syllabus) is True
+    assert opened == [["open", str(syllabus)]]
+
+
+def test_open_file_refuses_a_folder_or_a_missing_file(tmp_path):
+    assert locations.open_file(tmp_path) is False
+    assert locations.open_file(tmp_path / "gone.docx") is False

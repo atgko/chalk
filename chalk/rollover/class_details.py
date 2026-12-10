@@ -80,6 +80,23 @@ def updated_course_details(course: CourseInfo, new_time: str | None, new_locatio
     return updates
 
 
+def keep_found(changes: list[TextChange], lines: list[str]) -> tuple[list[TextChange], list[str]]:
+    """The changes whose old text is in the syllabus, and a note for each
+    one that isn't, so the preview never promises a change that can't
+    happen. With no lines to check (the file is gone), all are kept."""
+    if not lines:
+        return changes, []
+    text = "\n".join(lines)
+    found = [change for change in changes if change.old in text]
+    notes = [
+        f"Chalk couldn't find the {change.what} \"{change.old}\" in the syllabus, so change it to "
+        f"\"{change.new}\" by hand."
+        for change in changes
+        if change not in found
+    ]
+    return found, notes
+
+
 def change_flags(changes: list[TextChange]) -> list[str]:
     return [f"The {change.what} \"{change.old}\" becomes \"{change.new}\" everywhere it appears in the syllabus." for change in changes]
 

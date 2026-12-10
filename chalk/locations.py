@@ -46,15 +46,23 @@ def default_projects_dir() -> Path:
 def open_in_file_manager(folder: Path) -> bool:
     """Show `folder` in File Explorer / Finder. False if this computer
     can't (e.g. no desktop), so the caller can show the path instead."""
-    if not folder.is_dir():
-        return False
+    return folder.is_dir() and _open(folder)
+
+
+def open_file(path: Path) -> bool:
+    """Open `path` in its usual program (Word, a PDF reader), where it is
+    in the course folder. False if this computer can't."""
+    return path.is_file() and _open(path)
+
+
+def _open(path: Path) -> bool:
     try:
         if sys.platform == "win32":
-            os.startfile(folder)
+            os.startfile(path)
         elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(folder)])
+            subprocess.Popen(["open", str(path)])
         else:
-            subprocess.Popen(["xdg-open", str(folder)])
+            subprocess.Popen(["xdg-open", str(path)])
     except OSError:
         return False
     return True

@@ -12,6 +12,7 @@ from chalk.pipeline import (
     preview_rollover,
     save_reviewed_course,
 )
+from chalk.project import load_course
 from chalk.rollover.class_details import (
     TextChange,
     class_detail_changes,
@@ -183,9 +184,9 @@ def test_rollover_changes_the_time_and_room_everywhere_in_the_written_syllabus(t
 
 def test_a_location_after_a_soft_line_break_is_changed_at_rollover(tmp_project, tmp_path):
     """Nov 10 demo: "Time: ...<Shift+Enter>Location: ..." in one Word
-    paragraph wasn't read, so the rollover kept last term's room. The
-    bare "Time:" is still not read as the class time (BACKLOG.md), so it's
-    listed for the instructor to check instead."""
+    paragraph wasn't read, so the rollover kept last term's room. Under a
+    "Classroom:" heading, the "Time:" is read as the class time too (Dec 9
+    UAT), so it isn't listed as another time to check."""
     syllabus = tmp_path / "s.docx"
     document = Document()
     document.add_paragraph("Networking and Servers, Fall 2026")
@@ -199,14 +200,81 @@ def test_a_location_after_a_soft_line_break_is_changed_at_rollover(tmp_project, 
     document.save(str(syllabus))
     course_data, _ = extract_syllabus(tmp_project, syllabus)
     save_reviewed_course(tmp_project, course_data)
-    assert (course_data.course.meeting_pattern, course_data.course.location) == ("", "SFEBB 5130")
+    assert (course_data.course.meeting_pattern, course_data.course.location) == ("Thursday 6:00 - 10:00 pm", "SFEBB 5130")
 
-    plan = preview_rollover(tmp_project, course_data, "Spring 2027", llm_generate_topics=False, class_time="", location="")
-    assert any("Time: Thursday 6:00 - 10:00 pm" in flag for flag in plan.preview.general_flags)
+    plan = preview_rollover(
+        tmp_project, course_data, "Spring 2027", llm_generate_topics=False, class_time="Wednesday 6:00 - 10:00 pm", location=""
+    )
+    assert not any("also mention a day and time" in flag for flag in plan.preview.general_flags)
     confirm_rollover(tmp_project, plan)
 
     written = Document(str(tmp_project.syllabus_output("word"))).paragraphs[2].text
-    assert written == "Time: \t\tThursday 6:00 - 10:00 pm\nLocation:\tTBA"
+    assert written == "Time: \t\tWednesday 6:00 - 10:00 pm\nLocation:\tTBA"
+
+
+def test_a_second_rollover_still_changes_the_original_syllabus(tmp_project, tmp_path):
+    """Dec 9 UAT: after one rollover, course.json holds the new room (or
+    TBA), but each rollover rewrites the original syllabus, which still
+    says last term's room. The second rollover looked for "TBA", found
+    nothing, and quietly kept "SFEBB 5130"."""
+    syllabus = _dave_style_syllabus(tmp_path / "s.docx")
+    course_data, _ = extract_syllabus(tmp_project, syllabus)
+    save_reviewed_course(tmp_project, course_data)
+    first = preview_rollover(tmp_project, course_data, "Spring 2027", llm_generate_topics=False, class_time="", location="")
+    confirm_rollover(tmp_project, first)
+    rolled = load_course(tmp_project)
+    assert rolled.course.location == "TBA"
+
+    again = preview_rollover(
+        tmp_project, rolled, "Spring 2027", llm_generate_topics=False, class_time="Wednesday 6:00 - 10:00 pm", location="WEB L104"
+    )
+    confirm_rollover(tmp_project, again)
+
+    assert 'The location "SFEBB 5130" becomes "WEB L104"' in " ".join(again.preview.general_flags)
+    written = Document(str(tmp_project.syllabus_output("word"))).paragraphs[2].text
+    assert written == "Time: \t\tWednesday 6:00 - 10:00 pm\nLocation:\tWEB L104"
+
+
+def test_the_syllabus_own_room_is_replaced_even_if_review_changed_it(tmp_project, tmp_path):
+    syllabus = _dave_style_syllabus(tmp_path / "s.docx")
+    course_data, _ = extract_syllabus(tmp_project, syllabus)
+    course = course_data.course.model_copy(update={"location": "SFEBB 5130 (lab)"})
+    course_data = course_data.model_copy(update={"course": course})
+    save_reviewed_course(tmp_project, course_data)
+
+    plan = preview_rollover(tmp_project, course_data, "Spring 2027", llm_generate_topics=False, location="WEB L104")
+
+    assert 'The location "SFEBB 5130" becomes "WEB L104"' in " ".join(plan.preview.general_flags)
+
+
+def test_a_detail_the_syllabus_never_says_gets_a_note_not_a_false_promise(tmp_project, tmp_path):
+    # Typed on Review, but not in the syllabus: there's nothing to replace.
+    syllabus = _dave_style_syllabus(tmp_path / "s.docx", location=False)
+    course_data, _ = extract_syllabus(tmp_project, syllabus)
+    course = course_data.course.model_copy(update={"location": "SFEBB 5130"})
+    course_data = course_data.model_copy(update={"course": course})
+    save_reviewed_course(tmp_project, course_data)
+
+    plan = preview_rollover(tmp_project, course_data, "Spring 2027", llm_generate_topics=False, location="WEB L104")
+
+    flags = " ".join(plan.preview.general_flags)
+    assert "becomes" not in flags
+    assert 'Chalk couldn\'t find the location "SFEBB 5130" in the syllabus, so change it to "WEB L104" by hand.' in flags
+
+
+def _dave_style_syllabus(path, *, location=True):
+    document = Document()
+    document.add_paragraph("Networking and Servers, Fall 2026")
+    document.add_paragraph("Classroom:")
+    paragraph = document.add_paragraph("Time: \t\tThursday 6:00 - 10:00 pm")
+    if location:
+        paragraph.add_run().add_break()
+        paragraph.add_run("Location:\tSFEBB 5130")
+    table = document.add_table(rows=3, cols=2)
+    for row, (label, text) in zip(table.rows, [("Week", "Topics"), ("Week 1 (10/1)", "Intro"), ("Week 2 (10/8)", "Mod 2")], strict=True):
+        row.cells[0].text, row.cells[1].text = label, text
+    document.save(str(path))
+    return path
 
 
 def test_markdown_rollover_changes_the_time_too(tmp_project, tmp_path):
@@ -221,3 +289,19 @@ def test_markdown_rollover_changes_the_time_too(tmp_project, tmp_path):
 
     written = tmp_project.syllabus_output("markdown").read_text(encoding="utf-8")
     assert "Thu 1 pm" in written and old_time not in written
+
+
+def test_no_days_warning_once_the_new_class_time_names_the_new_days(tmp_project, tmp_path):
+    # Dec 9 UAT: Dave picked Wed and typed a Wednesday time, yet was still told to update it.
+    syllabus = _dave_style_syllabus(tmp_path / "s.docx")
+    course_data, _ = extract_syllabus(tmp_project, syllabus)
+    save_reviewed_course(tmp_project, course_data)
+
+    def flags(class_time):
+        plan = preview_rollover(
+            tmp_project, course_data, "Spring 2027", llm_generate_topics=False, meeting_days=(2,), class_time=class_time
+        )
+        return " ".join(plan.preview.general_flags)
+
+    assert "update the class days and time to match" not in flags("Wednesday 6:00 - 10:00 pm")
+    assert "update the class days and time to match" in flags("Thursday 6:00 - 9:00 pm")

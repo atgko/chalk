@@ -49,5 +49,5 @@ def test_assignment_output_path(tmp_project):
         assignment_goal="Make a recommendation",
     )
     assert output_path_for(tmp_project, request) == (
-        tmp_project.root / "outputs/assignments/network-design-recommendation-assignment.md"
+        tmp_project.root / "drafts/assignments/network-design-recommendation-assignment.md"
     )

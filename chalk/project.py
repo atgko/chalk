@@ -25,7 +25,9 @@ from chalk.models import CourseData, SourceMaterialRef
 
 RESOURCES_DIR = Path(__file__).resolve().parent.parent / "resources"
 
-SOURCE_SUFFIXES = (".pdf", ".docx", ".md", ".txt")
+SOURCE_SUFFIXES = (".pdf", ".docx", ".pptx", ".md", ".txt")
+# PowerPoint 97-2003: binary, so not readable without PowerPoint; refused with how to convert it.
+OLD_POWERPOINT_SUFFIX = ".ppt"
 # One per generated content type (chalk/generation/specs.py; a test checks they match).
 OUTPUT_SUBDIRS = ("quizzes", "discussions", "assignments", "rubrics", "summaries", "slides")
 
@@ -57,6 +59,13 @@ class ProjectPaths:
     @property
     def outputs_dir(self) -> Path:
         return self.root / "outputs"
+
+    @property
+    def drafts_dir(self) -> Path:
+        """Chalk's working copy of each generated draft, as Markdown: what
+        the Drafts tab shows and re-exports. The instructor's files (Word,
+        PDF) go in outputs/; Markdown there only if they ask for it."""
+        return self.root / "drafts"
 
     @property
     def prompts_dir(self) -> Path:
@@ -145,7 +154,35 @@ def open_project(root) -> ProjectPaths:
             f"'{paths.root}' isn't a {branding.PROJECT_NAME} course project (no config.json). "
             "Create one with `python toolkit.py init --name <course>`, or point at an existing project folder."
         )
+    move_markdown_drafts(paths)
     return paths
+
+
+def move_markdown_drafts(paths: ProjectPaths) -> list[Path]:
+    """Move drafts saved as Markdown into outputs/ by earlier versions into
+    drafts/, with their archived versions (Dec 9 UAT: the .md sat in the
+    course folder while the Word copy went to Downloads). Slides stay in
+    outputs/ too, since Markdown is what a slide deck is made from. A file
+    already in drafts/, or one another program holds, is left where it is.
+    Returns the new paths."""
+    moved: list[Path] = []
+    for subdir in OUTPUT_SUBDIRS:
+        for folder in (paths.outputs_dir / subdir, paths.outputs_dir / subdir / ".archive"):
+            if not folder.is_dir():
+                continue
+            destination_dir = paths.drafts_dir / folder.relative_to(paths.outputs_dir)
+            for source in sorted(folder.glob("*.md")):
+                destination = destination_dir / source.name
+                if destination.exists():
+                    continue
+                destination_dir.mkdir(parents=True, exist_ok=True)
+                keep = subdir == "slides" and folder.name != ".archive"
+                try:
+                    (shutil.copy2 if keep else shutil.move)(str(source), str(destination))
+                except OSError:
+                    continue
+                moved.append(destination)
+    return moved
 
 
 def list_projects(parent_dir) -> list[ProjectPaths]:
@@ -200,6 +237,11 @@ def add_source(paths: ProjectPaths, file_path, *, now: dt.datetime | None = None
     course.json exists, its source_materials list is updated too.
     """
     file_path = Path(file_path)
+    if file_path.suffix.lower() == OLD_POWERPOINT_SUFFIX:
+        raise ProjectError(
+            f"'{file_path.name}' is an older PowerPoint file, which Chalk can't read. Open it in "
+            "PowerPoint, choose File → Save As → PowerPoint Presentation (.pptx), and add that file."
+        )
     if file_path.suffix.lower() not in SOURCE_SUFFIXES:
         raise ProjectError(
             f"'{file_path.name}' can't be added. Supported source files: "
@@ -274,12 +316,31 @@ def list_output_files(paths: ProjectPaths) -> list[Path]:
     )
 
 
+NOT_INCLUDED_NOTE = "NOT-INCLUDED.txt"
+
+
 def zip_outputs(paths: ProjectPaths) -> bytes:
-    """All current outputs as one zip, paths relative to outputs/."""
+    """All current outputs as one zip, paths relative to outputs/.
+
+    A file another program holds (open in Word, or mid-sync in OneDrive)
+    can't be read on Windows. It's left out and named in a note inside the
+    zip, rather than failing the whole download (Dec 9 UAT)."""
     buffer = io.BytesIO()
+    skipped: list[str] = []
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in list_output_files(paths):
-            archive.write(path, path.relative_to(paths.outputs_dir).as_posix())
+            name = path.relative_to(paths.outputs_dir).as_posix()
+            try:
+                archive.write(path, name)
+            except OSError:
+                skipped.append(name)
+        if skipped:
+            archive.writestr(
+                NOT_INCLUDED_NOTE,
+                "These files were open in another program (or still syncing to OneDrive), so they "
+                "aren't in this zip. Close them and download again to include them:\n"
+                + "".join(f"- {name}\n" for name in skipped),
+            )
     return buffer.getvalue()
 
 
@@ -301,8 +362,9 @@ def _project_readme(name: str) -> str:
         f"A {branding.PROJECT_NAME} course project.\n\n"
         "- `course.json` — the structured course; every output is built from it\n"
         "- `source/` — your syllabus and any source materials you've added\n"
-        "- `outputs/` — updated syllabus, Canvas HTML, course brief, generated content "
-        "(previous versions are kept in `outputs/.archive/`)\n"
+        "- `outputs/` — updated syllabus, Canvas HTML, course brief, and the course materials you "
+        "saved (previous versions are kept in each folder's `.archive/`)\n"
+        "- `drafts/` — Chalk's working copy of each generated draft, as Markdown\n"
         "- `prompts/` — editable prompt templates\n"
         "- `data/calendars.json` — academic calendar data\n"
         "- `eval-log.json` — local metrics log (never leaves this machine)\n"

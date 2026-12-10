@@ -57,7 +57,30 @@ def test_labeled_lines_split_by_a_soft_line_break_are_each_read():
     )
 
     assert fields["location"] == "SFEBB 5130"
+    # Under "Classroom:", the bare "Time:" is the class time (Dec 9 UAT).
+    assert fields["meeting_pattern"] == "Thursday 6:00 - 10:00 pm (start 10/1)"
+
+
+def test_a_time_under_a_webinar_heading_is_not_the_class_time():
+    # Dave's online IS 6640: "Time:" there is the optional webinar (BACKLOG.md).
+    fields = extract_front_matter(
+        [
+            "Networking and Servers - Online Fall 2026",
+            "Webinar (required):",
+            "Time:\t\tTuesdays 5PM - 6PM",
+            "Classroom:",
+            "Teaching Assistant:",
+            "Time: whenever the TA posts",
+        ]
+    )
+
     assert fields["meeting_pattern"] == ""
+
+
+def test_a_time_line_without_a_day_and_time_is_not_the_class_time():
+    fields = extract_front_matter(["Networking, Fall 2026", "Classroom:", "Time: TBA", "Location: WEB L104"])
+
+    assert (fields["meeting_pattern"], fields["location"]) == ("", "WEB L104")
 
 
 def test_labeled_lines_still_extract_every_field():

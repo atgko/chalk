@@ -332,9 +332,9 @@ def test_generate_quiz_writes_a_bannered_draft_and_reports_cost(project, tmp_pat
 
     assert result.code == 0, result.err
     assert "Estimated cost: up to ~$" in result.out
-    assert "Wrote outputs/quizzes/week-2-quiz.md" in result.out
+    assert "Wrote outputs/quizzes/week-2-quiz.docx (the draft's Markdown is in drafts/quizzes/week-2-quiz.md)" in result.out
     assert "Tokens: 1,000 in / 500 out · Cost: $0.0075" in result.out
-    text = (project / "outputs" / "quizzes" / "week-2-quiz.md").read_text(encoding="utf-8")
+    text = (project / "drafts" / "quizzes" / "week-2-quiz.md").read_text(encoding="utf-8")
     assert text.startswith("> **AI-generated draft**")
     assert "Generate 4 questions in short answer format." in llm[0]
 
@@ -357,6 +357,7 @@ def test_generate_overwrite_with_yes_archives_the_old_draft(project, tmp_path, l
     result = run("generate", "--source", "notes.txt", "discussion", "--week", "1", "--yes", "--project", str(project))
 
     assert result.code == 0
+    assert len(list((project / "drafts" / "discussions" / ".archive").iterdir())) == 1
     assert len(list((project / "outputs" / "discussions" / ".archive").iterdir())) == 1
 
 
@@ -376,7 +377,7 @@ def test_generate_rubric_from_a_description_file(project, tmp_path, llm):
                  "--points", "40", "--project", str(project))
 
     assert result.code == 0, result.err
-    assert "Wrote outputs/rubrics/lab-3-rubric.md" in result.out
+    assert "Wrote outputs/rubrics/lab-3-rubric.docx" in result.out
     assert "Configure two VLANs and a trunk." in llm[0]
     assert "worth 40 points" in llm[0]
 

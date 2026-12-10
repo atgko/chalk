@@ -13,6 +13,7 @@ from chalk.rollover.meeting_days import (
     meeting_days_changed_flag,
     parse_meeting_days,
     usual_row_weekday,
+    with_meeting_days,
 )
 from chalk.rollover.preview import roll_over_course
 from tests.test_rollover_preview import CALENDARS, _is6640_ten_week_course, _with_university_dates
@@ -263,3 +264,24 @@ def test_the_usual_row_weekday_is_empty_when_the_rows_disagree():
     ]
 
     assert usual_row_weekday(weeks) == ()
+
+
+# ---- Class time follows the days picked (Dec 9 UAT) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("pattern", "days", "expected"),
+    [
+        # Dave: Thursday last term, Wednesday this term; only the time is left to check.
+        ("Thursday 6:00 - 10:00 pm (start 10/1)", (2,), "Wednesday 6:00 - 10:00 pm (start 10/1)"),
+        ("Tuesdays 5PM - 6PM", (0, 2), "Mondays and Wednesdays 5PM - 6PM"),
+        ("Tues & Thurs 9:10-10:30", (0, 2, 4), "Mon, Wed and Fri 9:10-10:30"),
+        ("Tue/Thu 9:10-10:30", (0, 2), "Mon/Wed 9:10-10:30"),
+        ("MW 10:45-12:05", (1, 3), "TR 10:45-12:05"),
+        ("", (2,), "Wednesday"),  # no time yet: the instructor adds it
+        ("6:00 - 8:45 pm", (2,), "Wednesday 6:00 - 8:45 pm"),
+        ("Thursday 6:00 - 10:00 pm", (), "Thursday 6:00 - 10:00 pm"),  # no days picked: unchanged
+    ],
+)
+def test_the_class_time_takes_the_days_picked(pattern, days, expected):
+    assert with_meeting_days(pattern, days) == expected
