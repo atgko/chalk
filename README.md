@@ -133,7 +133,14 @@ Ollama keeps running in the background whenever your computer is on. A larger mo
 Click **All courses** (top left) at any time to get here.
 
 - **Start a new course:** type a name (for example `IS-6640-Fall-2027`) and click **Create project**. It's saved in **Documents → Chalk Courses**. To save it elsewhere, open **Save it somewhere else**.
-- **Open a course:** pick it under **Your projects** (most recently used first) and click **Open**. For a course kept somewhere else, paste or browse to its folder under **Open an existing course**. **Show the courses folder** opens the Chalk Courses folder.
+- **Open a course:** pick it under **Your projects** (most recently used first) and click **Open**. For a course kept somewhere else, paste or browse to its folder under **Open an existing course**; Chalk lists it with the others from then on. **Show the courses folder** opens the Chalk Courses folder.
+
+**Keeping courses in OneDrive** works, so you can open them on more than one computer. (Only the Chalk app itself should stay outside OneDrive.) Four things to know:
+
+- In File Explorer or Finder, right-click the courses folder and choose **Always keep on this device**, so Chalk can read the files without a connection.
+- Use a course on one computer at a time, and let OneDrive finish syncing before you switch.
+- Enter your AI key once on each computer. It's normally kept in that computer's password store, not in the course folder.
+- On a second computer, if a course isn't listed, browse to its folder once.
 
 Inside a course, the tabs are grouped. **Build** holds the course work, in order: Upload, Review, Rollover, Generate, Drafts, and Export. **Grading Assistant** stands on its own, since it doesn't need a course. **Settings** holds AI Provider, Metrics, and More settings. Rollover, Generate, Export, and Metrics unlock once a course has been read and saved. The footer always shows your AI provider and the course's AI cost to date.
 
@@ -390,7 +397,13 @@ Convert the file to one of those types first.
 In PowerPoint, choose **File → Save As → PowerPoint Presentation (.pptx)** and add that file.
 
 **"… is open in another program, or OneDrive is still syncing it, so Chalk can't replace it."**
-Close the file in Word (or wait a moment for OneDrive to finish), then try again.
+Close the file in Word (or wait a moment for OneDrive to finish), then try again. Nothing was changed: a rollover replaces all its files or none.
+
+**"Chalk can't use … right now."**
+Another program is holding the file, or it's in OneDrive but not on this computer and you're offline. Check that OneDrive is running and has finished syncing, then click **Try again**. Your course is still there.
+
+**"This course's folder has another copy of its saved details…"**
+The course was changed on two computers before OneDrive finished syncing, so OneDrive kept both versions. Chalk uses `course.json`. Delete the other copy, or, to use it instead, move `course.json` out of the folder and rename the other copy to `course.json`.
 
 **"The prompt template … is missing {…}."** / **"The prompt template … couldn't be read."**
 An edited file in the course's `prompts` folder lost a required `{placeholder}` or isn't plain text. Put it back, or delete the file to use Chalk's default ([REFERENCE.md](REFERENCE.md#5-customizing-prompt-templates)).

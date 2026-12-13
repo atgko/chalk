@@ -86,6 +86,10 @@ In a demo on Nov 9, Dave ran the undergraduate and graduate syllabi for their Ne
 **Files and packaging**
 
 
+**To check by hand (courses in OneDrive, fix/onedrive-folders)**
+
+- [ ] The automated tests imitate OneDrive, so try the real thing on Windows: create a course in a OneDrive folder outside Documents, restart Chalk, and check it's under **Your projects**. Roll it over with syllabus.docx open in Word: Chalk should ask to close it, with nothing changed. Set the course to **Free up space**, go offline, and open it: Chalk should say it can't use the file, and **Try again** should work once online. Open the course on a second computer after syncing.
+
 **To check by hand (Dec 9 UAT fixes, fix/uat-dave-walkthrough)**
 
 - [ ] Saving drafts (item 1): generate a quiz, leave **File type** on Word, click **Save**. The message names `outputs/quizzes/week-N-quiz.docx`, and **Open the folder** on Export shows it there with no .md beside it. On Drafts, **Open week-N-quiz.docx** opens it in Word; save it as PDF and check both are listed. Open a course that has drafts saved by v0.2.0: they should still be on the Drafts tab, and their .md files gone from `outputs/` (slides stay).

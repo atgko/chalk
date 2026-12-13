@@ -23,7 +23,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.extractors._dates import DATE_RANGE_RE, FULL_DATE_RE
 from chalk.extractors._front_matter import parse_labeled_line, replace_term_text, term_line_index
 from chalk.models import CourseData, UniversityDate
@@ -51,10 +51,7 @@ def write_rolled_over_markdown(
     lines = _replace_schedule_table(lines, new_course_data)
     lines = _replace_university_dates_table(lines, new_course_data.university_dates)
 
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(output_path, eval_log_path=eval_log_path)
-    output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    replace_file(Path(output_path), "\n".join(lines) + "\n", eval_log_path=eval_log_path)
 
 
 def _replace_term_line(lines: list[str], new_term: str) -> list[str]:

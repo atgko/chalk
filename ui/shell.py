@@ -23,10 +23,11 @@ from chalk.config import (
     effective_env,
     env_is_configured,
 )
-from chalk.errors import ChalkError
+from chalk.errors import ChalkError, FileAccessError
+from chalk.locations import open_in_file_manager
 from chalk.metrics import read_events, summarize_events
 from chalk.models import CourseData
-from chalk.project import ProjectPaths, load_course, open_project
+from chalk.project import ProjectPaths, conflict_copies, load_course, open_project
 from ui import (
     background,
     drafts_view,
@@ -62,10 +63,17 @@ def main(argv: list[str] | None = None) -> None:
         project_picker.render()
         return
 
-    adopt_project_provider(paths.env)
-    apply_provider_env(paths.env)
-    if not env_is_configured(paths.env) and not session.setup_skipped():
-        setup_view.render(paths)
+    try:
+        adopt_project_provider(paths.env)
+        apply_provider_env(paths.env)
+        needs_setup = not env_is_configured(paths.env) and not session.setup_skipped()
+    except FileAccessError as exc:
+        render_header(branding.PROJECT_NAME)
+        _render_course_line(paths)
+        _render_unavailable(exc)
+        return
+    if needs_setup:
+        _guarded(setup_view.render, paths)
         return
 
     render_header(branding.PROJECT_NAME)
@@ -75,7 +83,13 @@ def main(argv: list[str] | None = None) -> None:
         st.success(message)
     background.show_toasts()
 
-    course_data = _load_course_or_warn(paths)
+    try:
+        course_data = _load_course_or_warn(paths)
+    except FileAccessError as exc:
+        # Not the tabs with no course: they'd say to upload the syllabus again.
+        _render_unavailable(exc)
+        return
+    _warn_of_conflict_copies(paths)
     tab_was_requested = session.apply_tab_request()
     background.clear_mark(session.active_tab())
     with st.container(key=session.GROUP_TAB_KEY):
@@ -200,6 +214,28 @@ def _load_course_or_warn(paths: ProjectPaths) -> CourseData | None:
         return None
 
 
+def _render_unavailable(exc: FileAccessError) -> None:
+    """The course is there, but its files can't be read right now."""
+    st.error(exc.user_message)
+    st.button("Try again", type="primary", key="retry-open-course")
+
+
+def _warn_of_conflict_copies(paths: ProjectPaths) -> None:
+    """Two computers saved this course before OneDrive synced them."""
+    copies = conflict_copies(paths)
+    if not copies:
+        return
+    names = ", ".join(f"`{path.name}`" for path in copies)
+    st.warning(
+        f"This course's folder has another copy of its saved details: {names}. That usually means it was "
+        "changed on two computers before OneDrive finished syncing. Chalk is using `course.json`. If that's "
+        "the version you want, delete the other copy. If not, move `course.json` out of the folder and rename "
+        "the other copy to `course.json`."
+    )
+    if st.button("Open the course folder", key="open-conflict-folder") and not open_in_file_manager(paths.root):
+        st.info(f"The course folder is `{paths.root}`.")
+
+
 def _warn_if_unsaved_extraction(course_data: CourseData | None) -> None:
     """These tabs work from the saved course.json. A newly extracted
     syllabus isn't used until it's confirmed on the Review tab — say so,
@@ -236,6 +272,11 @@ def _guarded(render: Callable, *args) -> None:
 
 
 def _render_footer(paths: ProjectPaths) -> None:
-    cost = summarize_events(read_events(paths.eval_log)).total_cost_usd
     st.divider()
-    st.caption(f"Provider: {describe_provider(effective_env(paths.env))} · Project cost to date: ${cost:.4f}")
+    try:
+        cost = summarize_events(read_events(paths.eval_log)).total_cost_usd
+        provider = describe_provider(effective_env(paths.env))
+    except FileAccessError as exc:
+        st.caption(exc.user_message)
+        return
+    st.caption(f"Provider: {provider} · Project cost to date: ${cost:.4f}")

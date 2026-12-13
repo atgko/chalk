@@ -12,7 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.metrics import monthly_costs, read_events
 from chalk.project import ProjectPaths
 
@@ -44,10 +44,7 @@ def write_evaluation_report(paths: ProjectPaths, *, generated_on: dt.date | None
     text = render_evaluation_report(
         read_events(paths.eval_log), project_name=paths.root.name, generated_on=generated_on or dt.date.today()
     )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(output_path, eval_log_path=paths.eval_log)
-    output_path.write_text(text, encoding="utf-8")
-    return output_path
+    return replace_file(output_path, text, eval_log_path=paths.eval_log)
 
 
 def _of_type(events: list[dict[str, Any]], event_type: str) -> list[dict[str, Any]]:

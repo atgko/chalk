@@ -14,6 +14,7 @@ import streamlit as st
 
 from chalk import branding
 from chalk.errors import ChalkError
+from chalk.known_courses import known_courses, remember
 from chalk.locations import LEGACY_PROJECTS_DIR, default_projects_dir, open_in_file_manager
 from chalk.project import ProjectPaths, init_project, list_projects, open_project
 from ui import folder_picker, session
@@ -55,20 +56,21 @@ def render() -> None:
     # Two boxes side by side, each saying what it's for (Nov 9 UAT: the
     # sponsor wasn't sure at first which side opened a course and which
     # made one). Forms read the fields on click: typing doesn't rerun (and
-    # grey out) the page, and Enter in a field submits.
+    # grey out) the page, and Enter in a field submits. Enter clicks the
+    # form's first button, so Open and Create come before Browse….
     open_col, create_col = st.columns(2)
     with open_col, st.container(border=True):
         st.subheader("Open an existing course")
         st.caption("Pick up a course you've already set up in Chalk.")
         _your_projects()
         with st.form("open-project", border=False):
-            folder = _folder_field(
-                "Project folder",
-                _FOLDER_KEY,
-                "Choose the course project folder",
-                placeholder=str(DEFAULT_PARENT / "IS-6640-Fall-2027"),
+            folder = st.text_input(
+                "Project folder", key=_FOLDER_KEY, placeholder=str(DEFAULT_PARENT / "IS-6640-Fall-2027")
             )
-            if st.form_submit_button("Open project"):
+            with st.container(horizontal=True):
+                open_clicked = st.form_submit_button("Open project")
+                _browse_button(_FOLDER_KEY, "Choose the course project folder")
+            if open_clicked:
                 _open(folder.strip())
 
     with create_col, st.container(border=True):
@@ -76,10 +78,12 @@ def render() -> None:
         st.caption("Set up a course for the first time: give it a name, then upload its syllabus.")
         with st.form("create-project", border=False):
             name = st.text_input("Project name", placeholder="IS-6640-Fall-2027")
+            create_clicked = st.form_submit_button("Create project", type="primary")
             st.session_state.setdefault(_PARENT_KEY, str(DEFAULT_PARENT))
             with st.expander("Save it somewhere else"):
-                parent = _folder_field("Create it inside", _PARENT_KEY, "Choose where to create the project")
-            if st.form_submit_button("Create project", type="primary"):
+                parent = st.text_input("Create it inside", key=_PARENT_KEY)
+                _browse_button(_PARENT_KEY, "Choose where to create the project")
+            if create_clicked:
                 _create(parent.strip(), name.strip())
         st.caption(f"New courses are saved in `{DEFAULT_PARENT}`, so their files are easy to find.")
         _offer_existing_project()
@@ -91,16 +95,20 @@ def render() -> None:
 
 def your_projects() -> list[ProjectPaths]:
     """The projects in the projects folder, then any still in the app's
-    own projects/ folder, most recently used first within each."""
+    own projects/ folder, most recently used first within each, then ones
+    created or opened somewhere else, latest first."""
     projects = list_projects(DEFAULT_PARENT)
     if LEGACY_PARENT.resolve() != DEFAULT_PARENT.resolve():
         projects += list_projects(LEGACY_PARENT)
-    return projects
+    listed = {paths.root.resolve() for paths in projects}
+    return projects + [paths for paths in known_courses() if paths.root.resolve() not in listed]
 
 
 def _project_label(paths: ProjectPaths) -> str:
     if paths.root.parent.resolve() == LEGACY_PARENT.resolve() != DEFAULT_PARENT.resolve():
         return f"{paths.root.name} (in the Chalk app folder)"
+    if paths.root.parent.resolve() != DEFAULT_PARENT.resolve():
+        return f"{paths.root.name} (in {paths.root.parent})"
     return paths.root.name
 
 
@@ -120,21 +128,18 @@ def _your_projects() -> None:
     st.caption("Or open a project folder from somewhere else:")
 
 
-def _folder_field(label: str, key: str, dialog_title: str, **text_input_args) -> str:
-    """A folder path field, with a Browse… button that opens the system
-    folder dialog when this Python can show one."""
+def _browse_button(key: str, dialog_title: str) -> None:
+    """A Browse… button that fills the folder field `key` from the system
+    folder dialog, when this Python can show one."""
     if not folder_picker.is_available():
-        return st.text_input(label, key=key, **text_input_args)
-    field_col, browse_col = st.columns([5, 1], vertical_alignment="bottom")
-    value = field_col.text_input(label, key=key, **text_input_args)
-    browse_col.form_submit_button(
+        return
+    st.form_submit_button(
         "Browse…",
         key=f"{key}-browse",
         on_click=_browse_into,
         args=(key, dialog_title),
         disabled=_DIALOG_KEY in st.session_state,
     )
-    return value
 
 
 def _browse_into(key: str, dialog_title: str) -> None:
@@ -243,6 +248,8 @@ def _enter(get_paths, working: str, done: str) -> None:
     except ChalkError as exc:
         st.error(exc.user_message)
         return
+    if paths.root.parent.resolve() not in (DEFAULT_PARENT.resolve(), LEGACY_PARENT.resolve()):
+        remember(paths.root)
     session.set_project(paths)
     session.flash(done)
     st.rerun()

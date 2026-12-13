@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from chalk.file_access import read_text
 from chalk.generation.library import SavedDraft, delete_draft, list_saved_drafts, save_document
 from chalk.project import ProjectPaths
 from ui import common, session
@@ -35,7 +36,7 @@ def render(paths: ProjectPaths) -> None:
 
 def _render_draft(paths: ProjectPaths, draft: SavedDraft) -> None:
     st.caption(_describe(draft))
-    text = draft.path.read_text(encoding="utf-8")
+    text = read_text(draft.path)
     if draft.spec.key == "slides":
         st.code(text, language="markdown")
     else:

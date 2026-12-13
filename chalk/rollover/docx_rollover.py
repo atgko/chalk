@@ -18,6 +18,7 @@ module only ever applies an already-computed CourseData to a document.
 
 from __future__ import annotations
 
+import io
 from copy import deepcopy
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from docx import Document
 from docx.table import _Row
 from docx.text.paragraph import Paragraph
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.extractors._dates import DATE_RANGE_RE, FULL_DATE_RE
 from chalk.extractors._docx_schedule import (
     classify_row,
@@ -71,10 +72,9 @@ def write_rolled_over_docx(
         if table not in schedule_tables and _looks_like_university_dates_table(table):
             _update_university_dates_table(table, new_course_data.university_dates)
 
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(output_path, eval_log_path=eval_log_path)
-    document.save(str(output_path))
+    contents = io.BytesIO()
+    document.save(contents)
+    replace_file(Path(output_path), contents.getvalue(), eval_log_path=eval_log_path)
 
 
 def _update_schedule(tables: list, new_weeks_by_key: dict, new_break_weeks: list[Week]) -> None:

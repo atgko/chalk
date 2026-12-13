@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chalk import costs, metrics
-from chalk.archiving import archive_before_write
 from chalk.config import load_config
 from chalk.errors import GenerationError
 from chalk.generation.assignment_quality import (
@@ -451,9 +450,6 @@ def save_draft(paths: ProjectPaths, draft: GeneratedDraft, file_format: str = DE
     """Save a reviewed draft, archiving any previous version (F-06): the
     Markdown working copy in drafts/, and the instructor's copy in
     `file_format` in outputs/. Returns the instructor's copy."""
-    draft.output_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(draft.output_path, eval_log_path=paths.eval_log)
-    draft.output_path.write_text(draft.text, encoding="utf-8")
     return save_document(
         paths,
         spec_for(draft.request.content_type),
@@ -461,6 +457,7 @@ def save_draft(paths: ProjectPaths, draft: GeneratedDraft, file_format: str = DE
         text=draft.text,
         subject=draft_subject(draft.request),
         file_format=file_format,
+        working_copy=draft.output_path,
     )
 
 
