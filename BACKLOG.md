@@ -2,7 +2,7 @@
 
 A running list of known gaps, open questions, and follow-ups. Add new items at the bottom of the right section; move an item to **Done** with the date and commit when it's resolved. Priorities: **P1** = likely to trip up a real instructor soon, **P2** = real but rarer or has a workaround, **P3** = polish.
 
-Last updated: 2026-11-11.
+Last updated: 2026-12-13.
 
 ## Open questions (need someone outside the code)
 
@@ -88,7 +88,11 @@ In a demo on Nov 9, Dave ran the undergraduate and graduate syllabi for their Ne
 
 **To check by hand (courses in OneDrive, fix/onedrive-folders)**
 
-- [ ] The automated tests imitate OneDrive, so try the real thing on Windows: create a course in a OneDrive folder outside Documents, restart Chalk, and check it's under **Your projects**. Roll it over with syllabus.docx open in Word: Chalk should ask to close it, with nothing changed. Set the course to **Free up space**, go offline, and open it: Chalk should say it can't use the file, and **Try again** should work once online. Open the course on a second computer after syncing.
+Merged in PR #55. Checked Dec 13 on a Windows 11 PC with a personal OneDrive, and everything tried worked: a course in a custom OneDrive folder is still listed after a restart; rolling over with syllabus.docx open in Word asks to close it and changes nothing; a **Free up space** course opens normally, and with OneDrive closed Chalk says it can't use the file; **Try again** opens a course once its file is free. Still to check:
+
+- [ ] Work or school OneDrive: have an instructor (or someone on a university PC) create a course in their university OneDrive folder, restart Chalk, open it from **Your projects**, and roll it over. This is what most instructors use, so do it before the next release if possible.
+- [ ] Fully offline: set a course to **Free up space**, turn off Wi-Fi, and open it. Chalk should say it can't use the file, and **Try again** should work once online.
+- [ ] Second computer: open the course on another PC after syncing, and check its details match. Then change it on both while one is offline: if OneDrive keeps two copies of course.json, Chalk should warn and name the extra one. (On Dec 13 the warning was only tried with a copy made by hand.)
 
 **To check by hand (Dec 9 UAT fixes, fix/uat-dave-walkthrough)**
 
@@ -167,6 +171,8 @@ Built while the team was away, each with automated tests; these need a person in
 
 ## Done
 
+- 2026-12-13: Courses kept in OneDrive folders (PR #55). Chalk retries a file OneDrive holds for a moment, and otherwise says which file it can't use and what to do, with **Try again**. A rollover replaces all of its files or none. Courses created outside the courses folder stay listed under **Your projects**, and Chalk warns when a course's folder has a second copy of its saved details. Checked on Windows with a personal OneDrive; what's left to check is under "To check by hand".
+- 2026-12-13: Pressing Enter on the launch screen opens or creates the course instead of opening **Browse…** (PR #55).
 - 2026-11-10 (evening): The course title guess leaves out a trailing modality set off by a dash, colon, pipe, or brackets ("Networking and Servers – Online" → "Networking and Servers"); a modality word inside the title ("Online Learning Design") is kept.
 - 2026-11-10 (evening): A Spring syllabus with a December row (an orientation "Week 0 (12/15)") dates that row in the year before the term. Before, it took the term's year, and every January row after it was pushed a year too far.
 - 2026-11-11: After Confirm and save, Rollover opens at the top of the page instead of where Review was scrolled to, and Preview rollover no longer jumps back to Review. The browser's tabs widget could still hold Review after Chalk opened Rollover, and sent it back with the next click; each tab Chalk opens itself now gets fresh tabs widgets (`ui/session.py`). The same goes for every other tab Chalk opens for you, e.g. Upload → Review and Rollover → Export (Nov 11 UAT).
