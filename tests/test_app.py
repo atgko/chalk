@@ -1289,6 +1289,17 @@ def test_your_projects_lists_and_opens_projects_in_the_projects_folder(projects_
     assert any(f"Opened project {second}." in s.value for s in at.success)
 
 
+def test_enter_opens_or_creates_a_course_rather_than_browsing(projects_folder, monkeypatch):
+    # Enter in a form clicks its first button; AppTest can't press Enter, so check the order.
+    monkeypatch.setattr("ui.project_picker.folder_picker.is_available", lambda: True)
+    first: dict[str, str] = {}
+    for button in launch().button:
+        first.setdefault(button.form_id, button.label)
+
+    assert first["open-project"] == "Open project"
+    assert first["create-project"] == "Create project"
+
+
 def test_no_project_list_when_the_projects_folder_is_empty(projects_folder):
     at = launch()
     assert "Your projects" not in {s.label for s in at.selectbox}
