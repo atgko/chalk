@@ -19,11 +19,18 @@ from pathlib import Path
 from docx import Document
 
 from chalk import costs, metrics
+from chalk.archiving import replace_files
 from chalk.calendar_data import find_term, load_calendars
-from chalk.canvas_export import write_canvas_html
+from chalk.canvas_export import render_canvas_html, write_canvas_html
 from chalk.config import load_config
-from chalk.course_brief import write_course_brief
-from chalk.errors import ChalkError, ExtractionError, ProjectError, TermNotInCalendarError
+from chalk.course_brief import render_course_brief, write_course_brief
+from chalk.errors import (
+    ChalkError,
+    ExtractionError,
+    FileAccessError,
+    ProjectError,
+    TermNotInCalendarError,
+)
 from chalk.extractors import extract_course
 from chalk.extractors._front_matter import extract_front_matter
 from chalk.extractors.consistency import ConsistencyResult
@@ -34,6 +41,7 @@ from chalk.extractors.undated_schedule import (
     default_week1,
     syllabus_lists_breaks,
 )
+from chalk.file_access import ensure_readable
 from chalk.generation.engine import current_env
 from chalk.models import CourseData, CourseInfo
 from chalk.pdf_import import (
@@ -47,7 +55,7 @@ from chalk.pdf_import.blocks import blocks_as_text
 from chalk.pdf_import.docx_writer import write_docx
 from chalk.pdf_import.layout import read_pdf_blocks
 from chalk.progress import CHARS_PER_TOKEN, ProgressCallback, report, within, writing_progress
-from chalk.project import ProjectPaths, copy_into_source, load_course, save_course
+from chalk.project import ProjectPaths, copy_into_source, course_json_text, load_course
 from chalk.rollover.class_details import (
     TextChange,
     change_flags,
@@ -273,10 +281,11 @@ def _log_ai_reading(paths: ProjectPaths, pdf_path: Path, reading: AiReading) -> 
 def save_reviewed_course(paths: ProjectPaths, course_data: CourseData) -> list[Path]:
     """Save course.json after review and regenerate the course brief
     (F-04 runs automatically after every extraction)."""
-    return [
-        save_course(paths, course_data),
-        write_course_brief(course_data, paths.course_brief, eval_log_path=paths.eval_log),
-    ]
+    replace_files(
+        {paths.course_json: course_json_text(course_data), paths.course_brief: render_course_brief(course_data)},
+        eval_log_path=paths.eval_log,
+    )
+    return [paths.course_json, paths.course_brief]
 
 
 # ---- Rollover ------------------------------------------------------------------
@@ -397,6 +406,8 @@ def _syllabus_lines(paths: ProjectPaths, course_data: CourseData) -> list[str]:
         if course_data.course.source_format == "word":
             return document_lines(Document(str(source)))
         return source.read_text(encoding="utf-8").splitlines()
+    except FileAccessError:
+        raise  # it's there but can't be read now; the preview would wrongly say nothing was found
     except (ChalkError, OSError, ValueError):
         return []
 
@@ -443,7 +454,10 @@ def missing_pdf_note(plan: RolloverPlan, written: list[Path]) -> str | None:
 
 def confirm_rollover(paths: ProjectPaths, plan: RolloverPlan) -> list[Path]:
     """Write every file in the plan (archiving previous versions), save
-    the rolled-over course.json, and log a `rollover` event."""
+    the rolled-over course.json, and log a `rollover` event. The files are
+    made in a private temp folder first and then all replaced together, so
+    one that's open in Word or held by OneDrive never leaves the course
+    half in the new term."""
     source_syllabus = _resolve_source_file(paths, plan.original)
     syllabus_output = plan.files_to_write[0]
     writer = (
@@ -451,22 +465,18 @@ def confirm_rollover(paths: ProjectPaths, plan: RolloverPlan) -> list[Path]:
         if plan.original.course.source_format == "word"
         else write_rolled_over_markdown
     )
-    writer(
-        source_syllabus,
-        plan.rolled_over,
-        syllabus_output,
-        eval_log_path=paths.eval_log,
-        text_changes=list(plan.text_changes),
-    )
-    pdf_copy = _write_pdf_copy(paths, plan, source_syllabus, syllabus_output)
-
-    written = [
-        syllabus_output,
-        *([pdf_copy] if pdf_copy else []),
-        write_canvas_html(plan.rolled_over, paths.canvas_html, eval_log_path=paths.eval_log),
-        write_course_brief(plan.rolled_over, paths.course_brief, eval_log_path=paths.eval_log),
-        save_course(paths, plan.rolled_over),
-    ]
+    with tempfile.TemporaryDirectory(prefix="chalk-rollover-") as scratch:
+        syllabus_draft = Path(scratch) / syllabus_output.name
+        writer(source_syllabus, plan.rolled_over, syllabus_draft, text_changes=list(plan.text_changes))
+        pdf_draft = _write_pdf_copy(paths, plan, source_syllabus, syllabus_draft, Path(scratch))
+        contents = {syllabus_output: syllabus_draft.read_bytes()}
+        if pdf_draft is not None:
+            contents[paths.syllabus_output("pdf")] = pdf_draft.read_bytes()
+    contents[paths.canvas_html] = render_canvas_html(plan.rolled_over)
+    contents[paths.course_brief] = render_course_brief(plan.rolled_over)
+    contents[paths.course_json] = course_json_text(plan.rolled_over)
+    replace_files(contents, eval_log_path=paths.eval_log)
+    written = list(contents)
 
     preview = plan.preview
     metrics.append_event(
@@ -479,7 +489,7 @@ def confirm_rollover(paths: ProjectPaths, plan: RolloverPlan) -> list[Path]:
             "target_duration_weeks": preview.target_duration_weeks,
             "flag_count": len(preview.general_flags)
             + sum(len(change.flags) for change in preview.week_changes),
-            **({"pdf_copy": "written" if pdf_copy else "skipped"} if _plans_pdf(paths, plan) else {}),
+            **({"pdf_copy": "written" if pdf_draft else "skipped"} if _plans_pdf(paths, plan) else {}),
         },
     )
     return written
@@ -489,20 +499,24 @@ def _plans_pdf(paths: ProjectPaths, plan: RolloverPlan) -> bool:
     return paths.syllabus_output("pdf") in plan.files_to_write
 
 
-def _write_pdf_copy(paths: ProjectPaths, plan: RolloverPlan, source_docx: Path, rolled_docx: Path) -> Path | None:
-    """Write the PDF copy the plan lists, or None if it can't be done
-    exactly (the Word file has the full rollover either way)."""
+def _write_pdf_copy(
+    paths: ProjectPaths, plan: RolloverPlan, source_docx: Path, rolled_docx: Path, folder: Path
+) -> Path | None:
+    """Write the PDF copy the plan lists into `folder`, or None if it can't
+    be done exactly (the Word file has the full rollover either way)."""
     if not _plans_pdf(paths, plan):
         return None
+    original = _original_pdf(paths, plan.original)
+    if original.is_file():
+        ensure_readable(original)  # held for now isn't "can't be done"
     try:
         return write_rolled_over_pdf(
-            _original_pdf(paths, plan.original),
+            original,
             source_docx,
             rolled_docx,
-            paths.syllabus_output("pdf"),
+            folder / paths.syllabus_output("pdf").name,
             old_term=read_term(source_docx) or plan.original.course.term,
             new_term=plan.rolled_over.course.term,
-            eval_log_path=paths.eval_log,
         )
     except PdfRolloverError:
         return None
@@ -533,6 +547,7 @@ def _resolve_source_file(paths: ProjectPaths, course_data: CourseData) -> Path:
             f"The original syllabus ({course_data.course.source_file}) is missing, so the "
             "rolled-over copy can't be written. Re-extract the syllabus and try again."
         )
+    ensure_readable(source_file)
     return source_file
 
 

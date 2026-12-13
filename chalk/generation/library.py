@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import archive_before_write, replace_files
 from chalk.generation.document_export import (
     EXPORT_FORMATS,
     can_export,
@@ -67,12 +67,15 @@ def list_saved_drafts(paths: ProjectPaths) -> list[SavedDraft]:
 
 
 def save_document(
-    paths: ProjectPaths, spec: ContentSpec, *, stem: str, text: str, subject: str, file_format: str = DEFAULT_FORMAT
+    paths: ProjectPaths, spec: ContentSpec, *, stem: str, text: str, subject: str, file_format: str = DEFAULT_FORMAT,
+    working_copy: Path | None = None,
 ) -> Path:
     """Write a draft for the instructor into outputs/<type>/ in
     `file_format`, archiving the previous copy (Dec 9 UAT: saved where the
     course's other files are, not the browser's Downloads folder). Slides
-    are always Markdown: that's what a deck is built from."""
+    are always Markdown: that's what a deck is built from. `working_copy`,
+    for a new draft, is the Markdown file to write `text` to as well; both
+    are saved or neither is."""
     if can_export(spec.key):
         data, extension, _ = export_document(
             text, file_format, content_type=spec.key, title=document_title(spec.key, subject)
@@ -80,9 +83,8 @@ def save_document(
     else:
         data, extension = text.encode("utf-8"), "md"
     path = paths.outputs_dir / spec.output_subdir / f"{stem}.{extension}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(path, eval_log_path=paths.eval_log)
-    path.write_bytes(data)
+    working = {working_copy: text} if working_copy is not None else {}
+    replace_files({**working, path: data}, eval_log_path=paths.eval_log)
     return path
 
 

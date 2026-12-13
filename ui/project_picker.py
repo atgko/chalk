@@ -14,6 +14,7 @@ import streamlit as st
 
 from chalk import branding
 from chalk.errors import ChalkError
+from chalk.known_courses import known_courses, remember
 from chalk.locations import LEGACY_PROJECTS_DIR, default_projects_dir, open_in_file_manager
 from chalk.project import ProjectPaths, init_project, list_projects, open_project
 from ui import folder_picker, session
@@ -91,16 +92,20 @@ def render() -> None:
 
 def your_projects() -> list[ProjectPaths]:
     """The projects in the projects folder, then any still in the app's
-    own projects/ folder, most recently used first within each."""
+    own projects/ folder, most recently used first within each, then ones
+    created or opened somewhere else, latest first."""
     projects = list_projects(DEFAULT_PARENT)
     if LEGACY_PARENT.resolve() != DEFAULT_PARENT.resolve():
         projects += list_projects(LEGACY_PARENT)
-    return projects
+    listed = {paths.root.resolve() for paths in projects}
+    return projects + [paths for paths in known_courses() if paths.root.resolve() not in listed]
 
 
 def _project_label(paths: ProjectPaths) -> str:
     if paths.root.parent.resolve() == LEGACY_PARENT.resolve() != DEFAULT_PARENT.resolve():
         return f"{paths.root.name} (in the Chalk app folder)"
+    if paths.root.parent.resolve() != DEFAULT_PARENT.resolve():
+        return f"{paths.root.name} (in {paths.root.parent})"
     return paths.root.name
 
 
@@ -243,6 +248,8 @@ def _enter(get_paths, working: str, done: str) -> None:
     except ChalkError as exc:
         st.error(exc.user_message)
         return
+    if paths.root.parent.resolve() not in (DEFAULT_PARENT.resolve(), LEGACY_PARENT.resolve()):
+        remember(paths.root)
     session.set_project(paths)
     session.flash(done)
     st.rerun()

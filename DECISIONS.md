@@ -219,6 +219,16 @@
 - **The class time follows the days picked.** Choosing Wed under **Class meets on** rewrites the days in **New class days and time** ("Thursday 6:00 - 10:00 pm" → "Wednesday 6:00 - 10:00 pm"), in the syllabus's own style (full names, Tue/Thu, or MWF codes), so the instructor only checks the time. The "update the class days and time" warning is dropped once the new class time names the days picked.
 - **PowerPoint (.pptx) is a source material.** Slides are most of what an instructor teaches from. Chalk reads each slide's text and speaker notes in the deck's display order with the standard library (a .pptx is zipped XML), so the download needs no new package. Pictures and charts aren't read. Older binary .ppt files are refused with how to save them as .pptx.
 
+## Courses in OneDrive (Dec 13, 2026)
+
+Faculty keep their files in OneDrive to use them on several computers, so a course folder there has to work.
+
+- **Files are replaced all-or-nothing** (`chalk/archiving.py` `replace_files`). A save used to move the old file into `.archive/` and then write the new one, so a file OneDrive held in between left the course with no `course.json`, and Chalk asked for the syllabus again. The new version is now written beside the old one and swapped in when complete. A rollover's files (and a draft's two copies) are swapped together, and all put back if one can't be.
+- **A held file is tried again for about a second, then explained** (`chalk/file_access.py`). Reading one raises `FileAccessError`, and a course that can't be read shows that with **Try again**, never the "upload your syllabus" screen.
+- **The metrics log never stops the work it describes.** If it can't be written, the event is dropped with a warning in the console, so a total can miss an event.
+- **Courses kept elsewhere are remembered** (`chalk/known_courses.py`) in "Chalk course list.json" in the courses folder. Folders not on this computer are skipped but kept, since the list itself may sync.
+- **Conflict copies are pointed out, not merged.** Only the instructor knows which computer's version is right. There's no locking between computers: OneDrive can't carry a lock reliably.
+
 ## Visual design
 
 - **Theme**: University of Utah colors on the warm, editorial layout of the team's reference page (off-white background, cream panels, serif headings, sans-serif body), set entirely in `.streamlit/config.toml` with separate light and dark themes. No custom CSS, so Streamlit upgrades can't break it.

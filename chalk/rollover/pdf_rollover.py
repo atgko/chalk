@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
 import tempfile
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -40,7 +39,7 @@ from docx.oxml.ns import qn
 from pypdf import PdfWriter
 from pypdf.generic import ByteStringObject
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.extractors.meetings import week_key
 from chalk.models import CourseData
 from chalk.rollover.pdf_glyphs import (
@@ -160,10 +159,7 @@ def _write_rolled_over_pdf(
         draft = Path(scratch) / "rolled-over.pdf"
         _write(original_pdf, text, targets, draft)
         _verify(draft, expected_lines(text, targets))
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        archive_before_write(output_path, eval_log_path=eval_log_path)
-        shutil.copyfile(draft, output_path)
-    return output_path
+        return replace_file(output_path, draft.read_bytes(), eval_log_path=eval_log_path)
 
 
 # ---- What changed ------------------------------------------------------------------

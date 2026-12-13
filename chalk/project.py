@@ -13,14 +13,16 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import re
 import shutil
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from chalk import branding, metrics
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.errors import ProjectError
+from chalk.file_access import ensure_readable, read_text
 from chalk.models import CourseData, SourceMaterialRef
 
 RESOURCES_DIR = Path(__file__).resolve().parent.parent / "resources"
@@ -130,6 +132,20 @@ def init_project(parent_dir, name: str, *, resources_dir: Path = RESOURCES_DIR) 
     if paths.root.exists() and any(paths.root.iterdir()):
         raise ProjectError(f"A folder named '{name}' already exists here and isn't empty. Pick another name.")
 
+    try:
+        _write_new_project(paths, name, resources_dir)
+    except OSError as exc:
+        # It was missing or empty before, so nothing of the instructor's is removed.
+        shutil.rmtree(paths.root, ignore_errors=True)
+        raise ProjectError(
+            f"Chalk couldn't create '{name}' in {parent_dir}. Check that you can save files in that folder, "
+            "that the name has no characters like : or ?, and, if it's in OneDrive, that OneDrive is "
+            "running. Then try again."
+        ) from exc
+    return paths
+
+
+def _write_new_project(paths: ProjectPaths, name: str, resources_dir: Path) -> None:
     for directory in (paths.source_dir, paths.prompts_dir, paths.calendars_json.parent):
         directory.mkdir(parents=True, exist_ok=True)
     for subdir in OUTPUT_SUBDIRS:
@@ -142,7 +158,6 @@ def init_project(parent_dir, name: str, *, resources_dir: Path = RESOURCES_DIR) 
 
     (paths.root / ".gitignore").write_text(_PROJECT_GITIGNORE, encoding="utf-8")
     paths.readme.write_text(_project_readme(name), encoding="utf-8")
-    return paths
 
 
 def open_project(root) -> ProjectPaths:
@@ -175,9 +190,9 @@ def move_markdown_drafts(paths: ProjectPaths) -> list[Path]:
                 destination = destination_dir / source.name
                 if destination.exists():
                     continue
-                destination_dir.mkdir(parents=True, exist_ok=True)
                 keep = subdir == "slides" and folder.name != ".archive"
                 try:
+                    destination_dir.mkdir(parents=True, exist_ok=True)
                     (shutil.copy2 if keep else shutil.move)(str(source), str(destination))
                 except OSError:
                     continue
@@ -192,13 +207,30 @@ def list_projects(parent_dir) -> list[ProjectPaths]:
     parent = Path(parent_dir)
     if not parent.is_dir():
         return []
-    projects = [ProjectPaths(child) for child in parent.iterdir() if (child / "config.json").is_file()]
+    try:
+        projects = [ProjectPaths(child) for child in parent.iterdir() if is_project(child)]
+    except OSError:
+        return []
     return sorted(projects, key=_last_used, reverse=True)
+
+
+def is_project(folder: Path) -> bool:
+    """Whether `folder` is a course project this computer can see."""
+    try:
+        return (folder / "config.json").is_file()
+    except OSError:
+        return False
 
 
 def _last_used(paths: ProjectPaths) -> float:
     files = (paths.course_json, paths.eval_log, paths.config_json)
-    return max(path.stat().st_mtime for path in files if path.exists())
+    times = []
+    for path in files:
+        try:
+            times.append(path.stat().st_mtime)
+        except OSError:  # not there, or OneDrive is moving it
+            continue
+    return max(times, default=0.0)
 
 
 # ---- course.json -----------------------------------------------------------
@@ -208,7 +240,7 @@ def load_course(paths: ProjectPaths) -> CourseData | None:
     """Load course.json, or None if nothing has been extracted yet."""
     if not paths.course_json.exists():
         return None
-    return CourseData.model_validate_json(paths.course_json.read_text(encoding="utf-8"))
+    return CourseData.model_validate_json(read_text(paths.course_json))
 
 
 def require_course(paths: ProjectPaths) -> CourseData:
@@ -222,9 +254,19 @@ def require_course(paths: ProjectPaths) -> CourseData:
 def save_course(paths: ProjectPaths, course_data: CourseData) -> Path:
     """Write course.json, archiving the previous version first (DECISIONS:
     course.json re-saves are archived just like outputs/)."""
-    archive_before_write(paths.course_json, eval_log_path=paths.eval_log)
-    paths.course_json.write_text(course_data.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    return paths.course_json
+    return replace_file(paths.course_json, course_json_text(course_data), eval_log_path=paths.eval_log)
+
+
+def course_json_text(course_data: CourseData) -> str:
+    return course_data.model_dump_json(indent=2) + "\n"
+
+
+def conflict_copies(paths: ProjectPaths) -> list[Path]:
+    """Other versions of course.json that OneDrive or Dropbox left beside
+    it ("course-OFFICE-PC.json", "course (1).json") when two computers
+    saved the course at once. Chalk reads only course.json, so the
+    instructor has to say which one to keep."""
+    return sorted(path for path in paths.root.glob("course*.json") if re.match(r"course[ (-]", path.name))
 
 
 # ---- add -------------------------------------------------------------------
@@ -274,10 +316,8 @@ def copy_into_source(paths: ProjectPaths, file_path: Path, *, folder: Path | Non
     destination = folder / file_path.name
     if file_path.resolve() == destination.resolve():
         return destination
-    folder.mkdir(parents=True, exist_ok=True)
-    archive_before_write(destination, eval_log_path=paths.eval_log)
-    shutil.copyfile(file_path, destination)
-    return destination
+    ensure_readable(file_path)
+    return replace_file(destination, file_path.read_bytes(), eval_log_path=paths.eval_log)
 
 
 def list_source_files(paths: ProjectPaths) -> list[str]:

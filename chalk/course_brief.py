@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
-from chalk.archiving import archive_before_write
+from chalk.archiving import replace_file
 from chalk.models import CourseData, Week
 from chalk.rollover.preview import break_name
 
@@ -31,11 +31,7 @@ def render_course_brief(course_data: CourseData) -> str:
 def write_course_brief(course_data: CourseData, output_path, *, eval_log_path=None) -> Path:
     """Write the brief to `output_path` (normally outputs/course-brief.md),
     archiving any previous version first."""
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_before_write(output_path, eval_log_path=eval_log_path)
-    output_path.write_text(render_course_brief(course_data), encoding="utf-8")
-    return output_path
+    return replace_file(Path(output_path), render_course_brief(course_data), eval_log_path=eval_log_path)
 
 
 def _render_overview(course_data: CourseData) -> str:

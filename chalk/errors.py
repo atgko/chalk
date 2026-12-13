@@ -62,17 +62,31 @@ class ProjectError(ChalkError):
     course.json yet."""
 
 
-class FileInUseError(ChalkError):
-    """A file Chalk needs to replace or read is held by another program:
-    usually open in Word, or being synced by OneDrive (Dec 9 UAT: Windows
-    refuses access to a file in either state)."""
+class FileAccessError(ChalkError):
+    """A course file can't be read or written right now: held by another
+    program, or kept online only by OneDrive with no connection."""
+
+    def __init__(self, path, user_message: str | None = None):
+        super().__init__(
+            user_message
+            or f"Chalk can't use {path.name} right now. If this course is in OneDrive, check that OneDrive "
+            "is running, you're online, and it has finished syncing. If the file is open in another "
+            "program, close it. Then try again."
+        )
+        self.path = path
+
+
+class FileInUseError(FileAccessError):
+    """A file Chalk needs to replace is held by another program: usually
+    open in Word, or being synced by OneDrive (Dec 9 UAT: Windows refuses
+    access to a file in either state)."""
 
     def __init__(self, path):
         super().__init__(
+            path,
             f"{path.name} is open in another program, or OneDrive is still syncing it, so Chalk "
-            "can't replace it. Close it in Word (or wait a moment for OneDrive), then try again."
+            "can't replace it. Close it in Word (or wait a moment for OneDrive), then try again.",
         )
-        self.path = path
 
 
 class PromptTemplateError(ChalkError):

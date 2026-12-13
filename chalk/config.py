@@ -12,6 +12,7 @@ rather than duplicating the logic.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from dataclasses import dataclass
@@ -20,7 +21,8 @@ from typing import Any
 
 from dotenv import dotenv_values, set_key, unset_key
 
-from chalk.errors import ChalkError
+from chalk.errors import ChalkError, FileAccessError
+from chalk.file_access import read_text, retrying
 from chalk.llm_client import complete
 from chalk.project import RESOURCES_DIR
 from chalk.saved_provider import CredentialStoreError, read_saved_provider, save_provider
@@ -38,8 +40,7 @@ def load_config(config_path: Path) -> dict[str, Any]:
     model dropdown and cost tracking work without editing old projects.
     Sections the project does have are never touched.
     """
-    with config_path.open("r", encoding="utf-8") as f:
-        config = json.load(f)
+    config = json.loads(read_text(config_path))
     if config_path.resolve() == _BUNDLED_CONFIG:
         return config
     with _BUNDLED_CONFIG.open("r", encoding="utf-8") as f:
@@ -56,7 +57,7 @@ def read_env(env_path: Path) -> dict[str, str]:
     """
     if not env_path.exists():
         return {}
-    return {key: value for key, value in dotenv_values(env_path).items() if value is not None}
+    return {key: value for key, value in dotenv_values(stream=io.StringIO(read_text(env_path))).items() if value is not None}
 
 
 def _is_complete(values: dict[str, str]) -> bool:
@@ -136,13 +137,15 @@ def write_provider_env(
     and by the Settings tab alike, so there is exactly one code path that
     can put a provider configuration on disk.
     """
-    env_path.parent.mkdir(parents=True, exist_ok=True)
-    if not env_path.exists():
-        env_path.touch()
-    set_key(str(env_path), "LLM_PROVIDER", provider)
-    set_key(str(env_path), "LLM_API_KEY", api_key)
-    set_key(str(env_path), "LLM_BASE_URL", base_url)
-    set_key(str(env_path), "LLM_MODEL", model)
+    values = {"LLM_PROVIDER": provider, "LLM_API_KEY": api_key, "LLM_BASE_URL": base_url, "LLM_MODEL": model}
+    try:
+        env_path.parent.mkdir(parents=True, exist_ok=True)
+        if not env_path.exists():
+            env_path.touch()
+        for key, value in values.items():
+            retrying(lambda key=key, value=value: set_key(str(env_path), key, value))
+    except OSError as exc:
+        raise FileAccessError(env_path) from exc
 
 
 def validate_provider(provider: str, api_key: str, base_url: str, model: str) -> None:

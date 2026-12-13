@@ -10,6 +10,7 @@ from pathlib import Path
 import streamlit as st
 
 from chalk.errors import ChalkError
+from chalk.file_access import read_text
 from chalk.generation.specs import SPECS
 from chalk.locations import open_in_file_manager
 from chalk.models import CourseData
@@ -47,7 +48,7 @@ def render(paths: ProjectPaths, course_data: CourseData) -> None:
         render_sections(paths, files, key_prefix="export")
 
     if paths.canvas_html.exists():
-        _render_canvas_page(paths.canvas_html.read_text(encoding="utf-8"))
+        _render_canvas_page(read_text(paths.canvas_html))
     _render_rebuild(paths, course_data)
 
 

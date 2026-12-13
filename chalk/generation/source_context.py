@@ -13,6 +13,7 @@ from pypdf.errors import PdfReadError
 
 from chalk.costs import CHARS_PER_TOKEN
 from chalk.errors import GenerationError
+from chalk.file_access import ensure_readable
 from chalk.generation.pptx_text import read_pptx_text
 from chalk.project import ProjectPaths, list_source_files
 
@@ -28,6 +29,7 @@ def read_source_text(path: Path) -> str:
     """Plain text from one source file. Returns "" for a file with no
     extractable text (e.g. a scanned PDF) rather than failing the whole
     generation."""
+    ensure_readable(path)
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         try:

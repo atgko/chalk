@@ -12,11 +12,16 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 from typing import Any, Literal
+
+from chalk.file_access import read_text, retrying
+
+logger = logging.getLogger(__name__)
 
 EventType = Literal[
     "extraction",
@@ -37,15 +42,26 @@ def append_event(log_path: Path, event_type: EventType, payload: dict[str, Any])
     event for a fresh project. `payload` is merged into the event
     alongside `event_type` and a UTC `timestamp` — it should hold only
     metadata, never generated-file content.
+
+    If the log can't be written (e.g. OneDrive is holding it), the event is
+    dropped with a warning in the terminal: a missing log line must never
+    cost the instructor the work it describes.
     """
-    log_path.parent.mkdir(parents=True, exist_ok=True)
     event = {
         "event_type": event_type,
         "timestamp": dt.datetime.now(dt.UTC).isoformat(),
         **payload,
     }
-    with log_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(event) + "\n")
+
+    def append() -> None:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+
+    try:
+        retrying(append)
+    except OSError:
+        logger.warning("Couldn't log a %s event to %s", event_type, log_path, exc_info=True)
 
 
 def read_events(log_path: Path) -> list[dict[str, Any]]:
@@ -60,16 +76,15 @@ def read_events(log_path: Path) -> list[dict[str, Any]]:
         return []
 
     events: list[dict[str, Any]] = []
-    with log_path.open("r", encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if not line:
-                continue
-            try:
-                events.append(json.loads(line))
-            except json.JSONDecodeError:
-                if raw.endswith("\n"):
-                    raise
+    for raw in read_text(log_path).splitlines(keepends=True):
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            if raw.endswith("\n"):
+                raise
     return events
 
 

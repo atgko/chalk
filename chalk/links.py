@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from chalk.archiving import replace_file_unarchived
 from chalk.errors import ChalkError
 from chalk.locations import APP_ROOT, default_projects_dir
 
@@ -84,8 +85,7 @@ def save_links(urls: dict[str, str], *, defaults: Path | None = None, overrides:
     if not changed:
         overrides.unlink(missing_ok=True)
         return []
-    overrides.parent.mkdir(parents=True, exist_ok=True)
-    overrides.write_text(json.dumps(changed, indent=2) + "\n", encoding="utf-8")
+    replace_file_unarchived(overrides, json.dumps(changed, indent=2) + "\n")
     return sorted(changed)
 
 

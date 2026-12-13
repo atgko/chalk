@@ -12,16 +12,17 @@ import json
 from pathlib import Path
 from typing import Any
 
+from chalk.file_access import read_text
+
 
 def load_calendars(path: Path) -> dict[str, Any]:
     """Load the calendars.json file.
 
-    A malformed or missing file raises a plain `OSError`/`json.JSONDecodeError`
+    A malformed or missing file raises a plain `FileNotFoundError`/`json.JSONDecodeError`
     — that's a packaging/config problem the instructor can't fix by
     reformatting a syllabus, so it isn't wrapped in a Chalk-specific error.
     """
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return json.loads(read_text(path))
 
 
 def find_term(calendars: dict[str, Any], term_name: str) -> dict[str, Any] | None:
